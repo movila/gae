@@ -109,18 +109,25 @@ Each adopted control also has a **mode**, and the mode limits how far it can be 
 | Mode | Behavior | Can reach "verified"? |
 | --- | --- | --- |
 | `disabled` | Not adopted | n/a |
-| `guide` | Instructions for agents and people (for example text in `AGENTS.md`) | No. It can be declared and configured, never verified |
+| `guide` | Instructions for agents and people (for example text in `AGENTS.md`) | Delivery only: the instruction is present and loaded. Whether an agent followed it needs separate evidence |
 | `warn` | Detect a deviation and report it without blocking | Yes, if the deviation is observable |
 | `enforce` | Block a nonconforming action where it can be blocked | Yes, if the check is tested |
 
 GAE can only detect or enforce what it can observe: tool calls, file paths, diffs and CI results. It cannot see an
-agent's reasoning, so a control such as "explain before executing" or "keep each task to one objective" stays `guide`,
-and a report must show it as unverified, not satisfied. The mechanism behind a control is not always OPA: it may be a
-Rego rule, a CI check, a repository setting, a template or an instruction.
+agent's reasoning, so it cannot verify that guidance was *followed*, only that it was *delivered*. Some guidance can be
+paired with a check on an artifact. For "explain before executing", the agent drafts the explanation and a protected
+gate could require it, plus an approval for the exact change; GAE could verify that the explanation exists and the
+approval matches, but not that the explanation is accurate. That pairing is not built. The mechanism behind a control is
+not always OPA: it may be a Rego rule, a CI check, a repository setting, a template or an instruction.
+
+Three choices stay distinct: a **profile** (which controls are adopted), a **blueprint** (which starting project
+structure) and a **mode** (whether GAE guides, warns or blocks at a given point).
 
 A project layout ("blueprint") is a separate, larger idea. Principle, control, guardrail and blueprint are different
 things: high cohesion is a principle, a file-length limit is a guardrail, a modular Go layout is a blueprint. Blueprints
-are deferred; they are opinionated, and a wrong layout rule is worse than none. Any broader scope would also change how
+are deferred; they are opinionated, and a wrong layout rule is worse than none. A first step would be a small Go CLI
+reference repository plus one representative change task, measuring what an agent reads, edits and verifies, to test
+whether the layout helps before GAE offers to scaffold it. For an existing repository, start by mapping its structure. Any broader scope would also change how
 the README and [architecture](../architecture.md) describe GAE, in the same change as the first non-protective control.
 
 ## Phasing
