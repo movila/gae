@@ -72,18 +72,19 @@ type EvidenceReport struct {
 //   - agent-authored commits but no evidence at all -> finding
 //
 // verify, when non-nil, must also attest each file (Sigstore); a file it rejects is a finding.
-func CheckEvidence(ctx context.Context, e *engine.Engine, files []string, key []byte, agentCommits []string, verify func(file string) (string, error)) EvidenceReport {
+func CheckEvidence(ctx context.Context, e *engine.Engine, files []EvidenceFile, key []byte, agentCommits []string, verify func(file string) (string, error)) EvidenceReport {
 	r := EvidenceReport{Files: len(files), AgentCommits: agentCommits}
 	if len(agentCommits) > 0 && len(files) == 0 {
 		r.Findings = append(r.Findings, Finding{Message: fmt.Sprintf(
 			"%d agent-authored commit(s) (%s) but no evidence files; run 'gae evidence export' and commit the result",
 			len(agentCommits), strings.Join(agentCommits, ", "))})
 	}
-	for _, f := range files {
+	for _, file := range files {
+		f := file.Name
 		if verify != nil {
-			signer, err := verify(f)
+			signer, err := verify(file.Path)
 			if err != nil {
-				r.Findings = append(r.Findings, Finding{File: f, Message: "attestation: " + err.Error()})
+				r.Findings = append(r.Findings, Finding{File: f, Message: "attestation: " + strings.ReplaceAll(err.Error(), file.Path, f)})
 				continue
 			}
 			if r.Signers == nil {
@@ -91,9 +92,9 @@ func CheckEvidence(ctx context.Context, e *engine.Engine, files []string, key []
 			}
 			r.Signers[f] = signer
 		}
-		entries, err := evidence.Verify(f, key)
+		entries, err := evidence.Verify(file.Path, key)
 		if err != nil {
-			r.Findings = append(r.Findings, Finding{File: f, Message: err.Error()})
+			r.Findings = append(r.Findings, Finding{File: f, Message: strings.ReplaceAll(err.Error(), file.Path, f)})
 			continue
 		}
 		cf, cc := Correlate(f, entries)

@@ -1,6 +1,5 @@
-# GAE gate: copy to .github/workflows/gae-gate.yml, then mark the job a REQUIRED status check
-# (branch protection / ruleset) and protect this file, .github/gae/, gae.yaml and CODEOWNERS with CODEOWNERS.
-# Without those two repository settings this workflow is advisory, not a control.
+# Advisory integration example. The PR checkout supplies the workflow inputs and installer.
+# For independent enforcement, see the protected-source workflow in .github/workflows/gae-gate.yml.
 name: gae-gate
 
 on:
@@ -34,7 +33,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       # Needed only when spec.ci.attestation.required is true (it should be, for agent-authored PRs).
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
 
       - name: Fetch reviews
         env:

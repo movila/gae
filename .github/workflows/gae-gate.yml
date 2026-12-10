@@ -1,0 +1,136 @@
+name: GAE protected PR gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number targeting main
+        required: true
+        type: string
+      publish_status:
+        description: Publish gae/protected-pr using the dedicated GitHub App
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: gae-protected-pr-${{ inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    # The dispatch ref controls the workflow revision as well as the trusted checkout.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      head: ${{ steps.candidate.outputs.head }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the candidate commit and reviews
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          pr_api="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          metadata="$(gh api "$pr_api")"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
+            .state == "open" and .base.ref == "main" and
+            .base.repo.full_name == $repo and .base.sha == $sha
+          ' <<<"$metadata" >/dev/null
+          head="$(jq -er '.head.sha' <<<"$metadata")"
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$head"
+          git merge-base --is-ancestor "$GITHUB_SHA" "$head"
+          printf 'head=%s\n' "$head" >>"$GITHUB_OUTPUT"
+          jq -er '.user.login' <<<"$metadata" >"$RUNNER_TEMP/pr-author"
+          gh api --paginate --slurp "$pr_api/reviews" | jq -e 'add // []' >"$RUNNER_TEMP/pr-reviews.json"
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Evaluate with the policy from main
+        env:
+          HEAD_SHA: ${{ steps.candidate.outputs.head }}
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/gae" ./cmd/gae
+          report="$RUNNER_TEMP/gae-report.json"
+          result=0
+          # Public Actions logs and summaries receive only structured counts, never raw evidence.
+          GITHUB_STEP_SUMMARY= "$RUNNER_TEMP/gae" ci check --json \
+            --base "$GITHUB_SHA" --head "$HEAD_SHA" \
+            --author "$(cat "$RUNNER_TEMP/pr-author")" \
+            --reviews "$RUNNER_TEMP/pr-reviews.json" \
+            >"$report" 2>"$RUNNER_TEMP/gae-errors" || result=$?
+          {
+            printf 'Policy revision `%s`\n\nCandidate commit `%s`\n\n' "$GITHUB_SHA" "$HEAD_SHA"
+            if [[ -s "$report" ]]; then
+              jq -r '"Pass: \(.pass) · Files: \(.files | length) · Denied: \(.denied // [] | length) · Review required: \(.needs_approval // [] | length) · Evidence findings: \(.evidence.findings // [] | length)"' "$report"
+            else
+              printf 'GAE could not evaluate this candidate.\n'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+  publish:
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.publish_status && needs.evaluate.outputs.head != '' }}
+    needs: evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: gae-status
+    steps:
+      - name: Verify that GitHub still reports the evaluated revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ needs.evaluate.outputs.head }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg base "$GITHUB_SHA" --arg head "$HEAD_SHA" '
+              .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo and
+              .base.sha == $base and .head.sha == $head
+            ' >/dev/null
+
+      - name: Obtain a token that can publish commit statuses
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GAE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GAE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+
+      - name: Publish the result for the evaluated commit
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_SHA: ${{ needs.evaluate.outputs.head }}
+          EVALUATION: ${{ needs.evaluate.result }}
+        run: |
+          set -euo pipefail
+          state=failure
+          if [[ "$EVALUATION" == success ]]; then
+            state=success
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f state="$state" -f context=gae/protected-pr \
+            -f description="GAE evaluation from protected main" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --jq '{state, context}'

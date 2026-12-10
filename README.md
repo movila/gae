@@ -73,22 +73,36 @@ review an `approval` decision exists to guarantee.
 Codex-specific gaps (from its hook docs): hosted tools such as web search are not intercepted, `write_stdin`
 does not re-run the hook, and some tool paths can skip hooks. Hooks are not an enforcement boundary there either.
 
-## CI gate (hard control)
+## Protected PR gate
 
-`gae ci check --base origin/main --author <login> --reviews reviews.json` evaluates every file a pull request changes
-against the same policies, with the execution channel set to `ci`. It exits 1 to fail a required check.
+The [manual workflow](.github/workflows/gae-gate.yml) runs from a protected `main` commit. It builds GAE and
+loads `gae.yaml` from that commit, resolves the candidate SHA through GitHub, and reads the candidate's diff
+and evidence from Git objects. The workflow leaves the candidate tree unchecked out. Its public summary
+records both revisions and aggregate results.
 
-- `deny` fails the gate, and no approval can override it (e.g. a committed `.env`).
-- `approval` passes only if a reviewer **other than the author** has a current approving review. A later
-  "changes requested" or a dismissal cancels an earlier approval; comments do not count.
-- Changes to governance files (`gae.yaml`, `.codex/hooks.json`, `.claude/settings.json`, `CODEOWNERS`,
-  `.github/workflows/gae-*.yml`) are `deny` for a local agent and `approval` in CI, so an agent cannot disable its own
-  controls and a human has to sign off on legitimate changes.
-- Any git or input error fails the gate (it does not skip).
+Start with the **GAE protected PR gate** workflow on `main`. Enter a PR number and leave
+`publish_status` disabled for the pilot. The PR must target `main` and include the current `main` commit.
+Verify an allowed change, a denied change and a proposed edit to `gae.yaml` under the active policy.
 
-See [examples/github-actions/gae-gate.yml](examples/github-actions/gae-gate.yml). **The gate is only a control if you also**
-(1) mark it a required status check, (2) put the workflow, `gae.yaml` and `CODEOWNERS` under CODEOWNERS, and
-(3) install `gae` from a pinned release, not from the PR's own source.
+To enable the required check after the pilot:
+
+1. Create a GitHub App with **Commit statuses** write permission and install it only on this repository.
+2. Create the `gae-status` environment with a deployment branch rule for `main` and no tag rule. Set its
+   `GAE_APP_CLIENT_ID` variable and `GAE_APP_PRIVATE_KEY` secret. The publisher runs in a separate job.
+3. Run the workflow with `publish_status` enabled. Confirm that the app published `gae/protected-pr` on the
+   evaluated commit. Require that context from the dedicated app in the `main` ruleset and require the PR
+   branch to be up to date with `main`.
+4. Dispatch the workflow again after a PR update. The merge ruleset requires a result on the latest commit.
+   If the gate needs to be taken out of service, remove its required context while leaving the baseline
+   branch protections active.
+
+The gate checks changed paths, verifies submitted evidence and uses the existing non-author review rule
+for approval-class findings. Review decisions are evaluated at run time. Review revocation and governing
+the exact deployment action are separate from this commit status.
+
+When running `gae ci check` directly, run it from the trusted policy checkout, with both Git revisions
+available. The [legacy Actions example](examples/github-actions/gae-gate.yml) demonstrates a review-triggered
+advisory check and runs in the PR checkout.
 
 ## Evidence: proving what the agent did
 
