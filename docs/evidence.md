@@ -1,16 +1,22 @@
 # Evidence, attestations and execution records
 
-Part of the [GAE documentation](../README.md#documentation). Moved from the README unchanged except for heading levels and link paths.
+Part of the [GAE documentation](../README.md#documentation).
 
 ## Evidence: proving what the agent did
 
-Every hook decision is appended to a per-session, hash-chained log at `.gae/sessions/<session>.jsonl` (git-ignored by
-`gae init`). Each entry holds the full canonical action, the decision and the hash of the previous entry.
+Every hook decision is appended to a per-session, hash-chained log at `.gae/sessions/<session>.jsonl` in
+the worktree root. `gae init` adds the log directory to `.gitignore`. Each entry holds the full canonical
+action, the decision and the hash of the previous entry.
 
 ```bash
 gae evidence export     # verify, then copy session logs to gae-evidence/ (commit them with the PR)
 gae evidence verify gae-evidence/*.jsonl
 ```
+
+Export uses the worktree's configuration and normally reads and writes relative to its root. For logs
+recorded by an older version in a subdirectory, run `gae evidence export` from that directory to select
+those logs and resolve the relative destination there. Export from the worktree root to select current
+root logs, even when a legacy subdirectory contains a log with the same session ID.
 
 `gae ci check` then, for evidence files **added or changed in the PR**:
 
