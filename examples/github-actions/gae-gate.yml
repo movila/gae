@@ -33,7 +33,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       # Needed only when spec.ci.attestation.required is true (it should be, for agent-authored PRs).
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
 
       - name: Fetch reviews
         env:

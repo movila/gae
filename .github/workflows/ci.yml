@@ -17,7 +17,7 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: open-policy-agent/setup-opa@v2
-      - uses: sigstore/cosign-installer@v3   # the attest tests use a real key pair when cosign is present
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab   # the attest tests use a real key pair when cosign is present
       - run: go vet ./...
       - run: go test ./...
       - run: opa test policies
