@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ const usage = `gae – one governance framework, any coding agent
 
 Usage:
   gae version                      print the version
-  gae init                         write a default gae.yaml
+  gae init [--profile PROFILE]     write gae.yaml (lightweight or team)
   gae eval [-f action.json]        evaluate a canonical action (stdin if no -f)
   gae hook <claude-code|codex>     PreToolUse hook (reads stdin)
   gae agent configure <agent> [--defer-approval]
@@ -51,7 +52,7 @@ func main() {
 	case "version", "--version":
 		fmt.Println(version)
 	case "init":
-		err = cmdInit()
+		err = cmdInit(os.Args[2:])
 	case "eval":
 		err = cmdEval(os.Args[2:])
 	case "hook":
@@ -76,12 +77,34 @@ func main() {
 	}
 }
 
-func cmdInit() error {
-	if _, err := os.Stat(config.FileName); err == nil {
+func cmdInit(args []string) error {
+	fl := flag.NewFlagSet("init", flag.ExitOnError)
+	profile := fl.String("profile", "lightweight", "configuration preset (lightweight or team)")
+	_ = fl.Parse(args)
+	if fl.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %q (use --profile lightweight or --profile team)", fl.Arg(0))
+	}
+
+	var template string
+	switch *profile {
+	case "lightweight":
+		template = config.Template
+	case "team":
+		template = config.TeamTemplate
+	default:
+		return fmt.Errorf("unknown init profile %q (choose lightweight or team)", *profile)
+	}
+
+	file, err := os.OpenFile(config.FileName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if os.IsExist(err) {
 		return fmt.Errorf("%s already exists", config.FileName)
 	}
-	if err := os.WriteFile(config.FileName, []byte(config.Template), 0o644); err != nil {
+	if err != nil {
 		return err
+	}
+	_, writeErr := file.WriteString(template)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return errors.Join(err, os.Remove(config.FileName))
 	}
 	fmt.Println("wrote", config.FileName)
 	// Local session logs stay out of git; only exported evidence (gae-evidence/) is committed.
