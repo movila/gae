@@ -112,7 +112,7 @@ func (c *Config) Data() map[string]any {
 	}
 }
 
-const Template = `apiVersion: gae.dev/v1alpha1
+const initTemplateHeader = `apiVersion: gae.dev/v1alpha1
 kind: EngineeringPolicy
 metadata:
   name: default
@@ -125,8 +125,9 @@ spec:
       role: developer
   policy:
     protectedBranches: [main, master]
-    requireTaskId: false
-    approvedMcpServers: []
+`
+
+const initTemplateFooter = `    approvedMcpServers: []
   ci:
     evidenceDir: gae-evidence        # committed session logs, produced by 'gae evidence export'
     # attestation:                   # humans sign exported evidence with Sigstore; CI verifies who signed
@@ -137,3 +138,9 @@ spec:
     #       subject: you@example.com
     # agentCommitPatterns: commit messages matching these require evidence (defaults cover Claude/Codex/Copilot/Cursor trailers)
 `
+
+// Template is the default lightweight configuration written by gae init.
+const Template = initTemplateHeader + "    requireTaskId: false\n" + initTemplateFooter
+
+// TeamTemplate requires a task ID for agent Git commits.
+const TeamTemplate = initTemplateHeader + "    requireTaskId: true\n" + initTemplateFooter

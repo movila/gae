@@ -21,12 +21,16 @@ Requires the Go version in `go.mod` and, for policy tests, the `opa` CLI.
 
 ```bash
 go build -o bin/gae ./cmd/gae
-./bin/gae init                          # writes gae.yaml
+./bin/gae init                          # writes the default lightweight gae.yaml
 ./bin/gae agent configure claude-code   # hooks in .claude/settings.json
 ./bin/gae agent configure codex         # hooks in .codex/hooks.json (then run /hooks in Codex to trust them)
 ./bin/gae doctor                        # readiness checks
 ./bin/gae eval -f examples/action-terraform-apply.json
 ```
+
+Use `gae init --profile lightweight` to select the default explicitly, or `gae init --profile team` to
+require `GAE_TASK_ID` for Git commits checked by an agent hook. The preset writes its settings to
+`gae.yaml` during initialization.
 
 ## What the reference policies do
 
