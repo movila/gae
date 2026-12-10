@@ -53,6 +53,12 @@ embedded OPA · `internal/ci` PR gate and evidence checks · `internal/evidence`
   objective, rationale, and actual verification results. Link relevant issues, PRs, ADRs, or GAE sessions.
 - Record durable architectural decisions in ADRs. Get explicit maintainer approval for security-sensitive or
   architectural changes. Reserve additional AI review for consequential changes or when requested.
+- Parallel agents: one worktree and one branch per agent task, in areas that do not overlap. Agree on a shared interface
+  before parallel work that depends on it. Merge one PR at a time, rebased on the latest `main`; `main` requires the `test`
+  check on an up-to-date branch. Merged branches are deleted automatically.
+- An agent may propose a merge-conflict resolution, but a conflict in a protected file (rule 4), `policies/`,
+  `internal/normalize`, `internal/engine` or `internal/ci` needs explicit human review. Do not resolve it silently.
+  Rationale and what is deferred: [ADR 0008](docs/adr/0008-lightweight-parallel-agent-workflow.md).
 
 ## Style
 

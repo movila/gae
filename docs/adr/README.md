@@ -13,6 +13,7 @@ that supersedes the old one instead of rewriting history.
 | [0005](0005-evidence-trust-ladder.md) | Evidence: per-session hash chain, then HMAC, then a person's Sigstore attestation |
 | [0006](0006-execution-records-and-approval-outcomes.md) | Record what ran, and treat approval outcomes as inference |
 | [0007](0007-pinned-verified-releases.md) | Install gae from a pinned, verified release, never from the pull request |
+| [0008](0008-lightweight-parallel-agent-workflow.md) | Lightweight workflow for parallel agents |
 
 Not yet recorded: the protected PR gate ([docs](../pr-gate.md)). Its rationale should be written by whoever made that
 decision.
