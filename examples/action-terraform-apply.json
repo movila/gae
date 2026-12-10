@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "agent": { "type": "claude-code", "session_id": "session-123" },
+  "principal": { "id": "developer-001", "role": "developer" },
+  "task": { "id": "PROJ-123" },
+  "action": { "type": "infra.apply", "resource": "terraform", "operation": "apply" },
+  "environment": "development",
+  "execution": { "channel": "local-agent" }
+}

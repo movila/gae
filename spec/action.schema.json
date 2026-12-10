@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gae.dev/spec/action.schema.json",
+  "title": "GAE canonical action",
+  "type": "object",
+  "required": ["schema_version", "agent", "principal", "action", "environment", "execution"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "agent": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "type": "string" }, "session_id": { "type": "string" } }
+    },
+    "principal": {
+      "type": "object",
+      "required": ["id", "role"],
+      "description": "Established by the trusted runtime, never by the agent.",
+      "properties": { "id": { "type": "string" }, "role": { "type": "string" } }
+    },
+    "task": { "type": "object", "properties": { "id": { "type": "string" } } },
+    "action": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["file.read", "file.write", "shell.execute", "test.execute", "secret.read",
+                   "git.commit", "git.push", "git.force_push", "git.pr.create", "git.pr.merge",
+                   "infra.apply", "evidence.sign", "agent.internal", "web.fetch", "cloud.resource.read", "cloud.resource.modify", "mcp.call", "tool.unknown"]
+        },
+        "resource": { "type": "string" },
+        "operation": { "type": "string" },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "command": { "type": "string" },
+        "ref": { "type": "string" },
+        "server": { "type": "string" },
+        "tool": { "type": "string" }
+      }
+    },
+    "environment": { "type": "string" },
+    "execution": {
+      "type": "object",
+      "required": ["channel"],
+      "properties": { "channel": { "enum": ["local-agent", "ci", "platform"] } }
+    }
+  }
+}

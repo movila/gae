@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: open-policy-agent/setup-opa@v2
+      - uses: sigstore/cosign-installer@v3   # the attest tests use a real key pair when cosign is present
+      - run: go vet ./...
+      - run: go test ./...
+      - run: opa test policies
+      - run: opa fmt --fail policies
+      - run: scripts/install_test.sh

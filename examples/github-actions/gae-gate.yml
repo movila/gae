@@ -1,0 +1,54 @@
+# GAE gate: copy to .github/workflows/gae-gate.yml, then mark the job a REQUIRED status check
+# (branch protection / ruleset) and protect this file, .github/gae/, gae.yaml and CODEOWNERS with CODEOWNERS.
+# Without those two repository settings this workflow is advisory, not a control.
+name: gae-gate
+
+on:
+  pull_request:
+  pull_request_review:        # re-run when someone approves or requests changes
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # the merge-base diff needs history
+
+      # Verified, pinned install. .github/gae/install.sh is a copy of scripts/install.sh from the gae repo,
+      # vendored here and protected by CODEOWNERS (an installer fetched at run time would be an unverified step
+      # in front of the verified ones). It checks the pinned SHA-256 AND the release's build-provenance
+      # attestation (built by gae's release workflow, from this tag) before the binary is made executable.
+      - name: Install gae
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAE_REPO: OWNER/gae        # TODO: the repository that publishes gae releases
+          GAE_VERSION: v0.1.0        # TODO: a released version (never 'latest')
+          GAE_SHA256: REPLACE_ME     # TODO: digest of gae_<version>_linux_amd64 from that release's SHA256SUMS
+        run: |
+          .github/gae/install.sh --repo "$GAE_REPO" --version "$GAE_VERSION" --sha256 "$GAE_SHA256" --dest "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Needed only when spec.ci.attestation.required is true (it should be, for agent-authored PRs).
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Fetch reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" > reviews.json
+
+      - name: Enforce policy on changed files and verify agent evidence
+        env:
+          # Optional but recommended: if the same key signs logs on developer machines, CI rejects
+          # unsigned or forged evidence. Without it, evidence only proves integrity against accidents.
+          GAE_EVIDENCE_KEY: ${{ secrets.GAE_EVIDENCE_KEY }}
+        run: |
+          gae ci check \
+            --base "origin/${{ github.base_ref }}" \
+            --head "${{ github.event.pull_request.head.sha }}" \
+            --author "${{ github.event.pull_request.user.login }}" \
+            --reviews reviews.json

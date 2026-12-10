@@ -1,0 +1,51 @@
+# Publishes gae binaries with GitHub build-provenance attestations (Sigstore-backed).
+# Consumers verify with scripts/install.sh: it pins this exact workflow file and the release tag.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the release
+      id-token: write        # keyless signing certificate for the attestation
+      attestations: write    # store the attestation
+    steps:
+      # TODO before first release: pin every `uses:` to a full commit SHA (tags can be moved), e.g. with Dependabot.
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: open-policy-agent/setup-opa@v2
+
+      - name: Test
+        run: |
+          go vet ./...
+          go test ./...
+          opa test policies
+
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}      # via env, never interpolated into the script
+        run: scripts/release-build.sh "$TAG"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/gae_*
+            dist/SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --title "$TAG" --generate-notes

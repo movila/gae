@@ -1,0 +1,4 @@
+bin/
+.gae/
+.DS_Store
+dist/

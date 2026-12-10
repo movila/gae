@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gae.dev/spec/decision.schema.json",
+  "title": "GAE policy decision",
+  "type": "object",
+  "required": ["result", "reasons"],
+  "properties": {
+    "result": { "enum": ["allow", "deny", "approval"] },
+    "reasons": { "type": "array", "items": { "type": "string" } }
+  }
+}
