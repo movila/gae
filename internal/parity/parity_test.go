@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/gae-dev/gae/internal/config"
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/config"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/normalize"
 )
 
 func decide(t *testing.T, e *engine.Engine, conv func(normalize.HookInput, normalize.Runtime) []normalize.Action, in normalize.HookInput, rt normalize.Runtime) engine.Result {

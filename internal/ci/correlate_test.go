@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/evidence"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/evidence"
 )
 
 func mk(hook, id, turn, digest string, res engine.Result, seq int) evidence.Entry {

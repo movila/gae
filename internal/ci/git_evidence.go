@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gae-dev/gae/internal/attest"
+	"github.com/movila/gae/internal/attest"
 )
 
 // EvidenceFile pairs the Git path shown in reports with a private staged copy.

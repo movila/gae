@@ -212,13 +212,13 @@ released binary, never building from the PR's source or fetching "latest".
 **Installing** (`scripts/install.sh`, vendored into your repo at `.github/gae/install.sh` and protected by CODEOWNERS):
 
 ```bash
-.github/gae/install.sh --repo OWNER/gae --version v0.1.0 --sha256 <digest from the release's SHA256SUMS>
+.github/gae/install.sh --repo movila/gae --version v0.1.0 --sha256 <digest from the release's SHA256SUMS>
 ```
 
 Nothing becomes executable until **both** checks pass, in this order:
 
 1. the downloaded file's SHA-256 equals the digest you pinned, so you get exactly the bytes you reviewed;
-2. `gh attestation verify` confirms it was built by `OWNER/gae`'s `release.yml`, from `refs/tags/<version>`, on a
+2. `gh attestation verify` confirms it was built by `movila/gae`'s `release.yml`, from `refs/tags/<version>`, on a
    GitHub-hosted runner (`--deny-self-hosted-runners`), so you know where those bytes came from.
 
 It then checks that the binary reports the version you asked for. The version must be an exact `vX.Y.Z`, the repo must be
@@ -231,8 +231,7 @@ arguments it receives are asserted. **Not tested here:** the release workflow on
 of that path, and run `gh attestation verify` by hand once before relying on it.
 
 Before the first release:
-- Replace the placeholders: `OWNER/gae` in the gate workflow, the `github.com/gae-dev/gae` module path in `go.mod`
-  (and the imports that use it), and the pinned `GAE_SHA256`.
+- Fill in the pinned digest: `GAE_SHA256` in the gate workflow comes from the first release's `SHA256SUMS`.
 - Pin every `uses:` in the workflows to a full commit SHA. Tags can be moved; I did not look SHAs up offline.
   `attest-build-provenance` v4 is documented as a wrapper over `actions/attest`; confirm the current recommendation.
 - Protect `.github/workflows/release.yml` and require reviews for tag creation (a tag ruleset), since whoever can push a

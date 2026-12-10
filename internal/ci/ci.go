@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/normalize"
 )
 
 // ChangedFiles lists paths changed between base and head (merge-base diff). Renames are split

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gae-dev/gae/internal/engine"
+	"github.com/movila/gae/internal/engine"
 )
 
 func entry(n int) Entry {
