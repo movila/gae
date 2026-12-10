@@ -27,15 +27,26 @@ Each row is mapped to code that exists today. IDs are `GAE-<AREA>-NNN`; the area
 | ID | Control | Implemented by | Why (ADR) | Kind |
 | --- | --- | --- | --- | --- |
 | GAE-ACC-001 | Agents may not read secrets or sensitive paths | `policies/security` (secret and sensitive-path denies) | [0003](../adr/0003-hooks-are-soft-controls.md) | soft |
-| GAE-ACC-002 | Agents may not edit governance files or sign evidence; in CI such changes need human approval | `policies/security` (governance and `evidence.sign` rules) | [0003](../adr/0003-hooks-are-soft-controls.md), [0005](../adr/0005-evidence-trust-ladder.md) | soft locally, hard in CI |
+| GAE-ACC-002 | Local hooks deny intercepted governance-file changes. CI classifies these changes for non-author review. | `policies/security` (governance paths), `internal/ci` (review check) | [0003](../adr/0003-hooks-are-soft-controls.md) | soft locally, hard when the CI check is required |
 | GAE-DEL-001 | No force push or direct push to a protected branch; merging a PR needs a human | `policies/delivery` | [0003](../adr/0003-hooks-are-soft-controls.md) | soft |
 | GAE-DEL-002 | PR gate: denied changes fail; approval-class changes need a non-author approving review | `internal/ci`, [PR gate](../pr-gate.md) | none yet (gate rationale unwritten) | hard, if the check is required |
-| GAE-EVD-001 | Decisions are logged to a hash-chained file and re-evaluated by CI's policy | `internal/evidence`, `internal/ci` | [0005](../adr/0005-evidence-trust-ladder.md) | hard in CI |
-| GAE-REL-001 | The gate's binary is installed from a pinned, provenance-verified release | `scripts/install.sh`, `release.yml` | [0007](../adr/0007-pinned-verified-releases.md) | hard (untested on GitHub) |
+| GAE-EVD-001 | CI verifies hash-chain integrity and re-evaluates the evidence logs submitted by the candidate commit | `internal/evidence`, `internal/ci` | [0005](../adr/0005-evidence-trust-ladder.md) | hard when the CI check is required |
+| GAE-EVD-002 | When attestations are required, CI verifies the submitted bundles against an approved key or signer identity | `internal/attest`, `internal/ci` | [0005](../adr/0005-evidence-trust-ladder.md) | hard when CI and attestation checks are required |
+| GAE-REL-001 | When a workflow installs a released GAE binary, verify the pinned version, artifact digest and build provenance before execution | `scripts/install.sh`, `release.yml` | [0007](../adr/0007-pinned-verified-releases.md) | hard when required by the workflow (installer tests use a stand-in `gh`) |
 
-Not controls yet, because nothing implements them: an `infra.apply` allow rule for CI (see the known gap in
-[architecture](../architecture.md)), task contracts, telemetry, modularity or workspace isolation. Adding a control with
-nothing behind it would only produce a catalog of aspirations.
+For GAE-EVD-001, verify integrity and policy replay of changed logs included in the candidate commit. Hook logging is
+best effort. Any assertion about evidence completeness needs its own check.
+
+For GAE-EVD-002, verify that CI requires attestations and rejects a bundle from outside its trust configuration. The local
+`evidence.sign` rule denies signing calls that the hook classifies. A person signs in a separate context.
+
+The [protected PR gate](../pr-gate.md) builds GAE from protected `main`. Verify that its workflow, source and policy come
+from the same trusted revision and that it assesses evidence from the recorded candidate commit. GAE-REL-001 applies
+when a workflow consumes a released binary.
+
+[Worktree-root resolution and diagnostics](../agents.md#task-worktrees) are available today. Enforcing one worktree per
+active task remains a future control, alongside task contracts, telemetry, modularity and authorization for
+`infra.apply` in CI (see [architecture](../architecture.md)).
 
 ## What a control definition holds
 
@@ -53,18 +64,23 @@ simplest home is a new section of the existing, tracked and protected `gae.yaml`
 spec:
   controls:
     catalogVersion: "0.1.0"
+    catalogRevision: "<full catalog commit SHA>"
     adopted:
       - id: GAE-ACC-001
         version: "1.0.0"
       - id: GAE-DEL-002
         version: "1.0.0"
+      - id: GAE-REL-001
+        version: "1.0.0"
     exceptions:
       - id: GAE-REL-001
-        reason: "Pilot; installing from source until the first release"
-        until: 2027-03-01
+        reason: "The pilot release uses a digest pin while build provenance is being rolled out"
+        until: "2027-03-01"
 ```
 
-No separate lock file at first. Pinning the version in `gae.yaml` is enough to make an upgrade a reviewed change.
+The catalog version is a human-readable label. Pin the exact source commit, or the content digest for a packaged
+catalog, in the declaration. The verifier must resolve that pin and record the resolved revision or digest in its
+assessment. Changing the pin takes a reviewed edit to `gae.yaml`.
 
 ## Three states, reported separately
 
@@ -80,7 +96,7 @@ checks would be opt-in and would report **unverified** when they cannot run, nev
 ## Phasing
 
 1. **This proposal, then ADR 0009** if accepted: the ID scheme and the manifest location.
-2. Control definition files for the six above, with each Rego rule or CI check referencing its ID.
+2. Control definition files for the requirements above, with each Rego rule or CI check referencing its ID.
 3. `gae init` reads the same definitions to list controls and record choices. A profile becomes a named list of
    controls, replacing today's preset (`lightweight`, `team`).
 4. `gae compliance check` for levels 1 and 2. Level 3 only where a check can be written and tested.
@@ -90,8 +106,8 @@ Stop after any step if it has not earned the next one.
 ## Open questions
 
 - Is a Rego rule the right unit, or one control per outcome (several rules, one ID)? The table above uses the latter.
-- Should the catalog ship inside the binary (like the policy packs) or be fetched? Embedding avoids a network call and
-  pins the version to the binary; fetching lets the catalog move faster than releases.
+- Should the catalog ship inside the binary (like the policy packs) or be fetched? Either delivery method must
+  expose the immutable catalog revision or digest so the verifier can match the declared pin.
 - Does the CI gate fail on a declared-but-unconfigured control, or only report it? Failing is stricter and could block
   repositories that adopt gradually.
 - Whether profiles can be defined by consumers, or only by GAE.
