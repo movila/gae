@@ -421,12 +421,14 @@ func cmdCI(args []string) error {
 		if err != nil {
 			return err
 		}
-		var evFiles []string
-		prefix := strings.TrimSuffix(cfg.Spec.CI.EvidenceDir, "/") + "/"
-		for _, f := range files {
-			if _, err := os.Stat(f); err == nil && strings.HasPrefix(f, prefix) && strings.HasSuffix(f, ".jsonl") {
-				evFiles = append(evFiles, f) // only evidence this PR adds or changes
-			}
+		staging, err := os.MkdirTemp("", "gae-ci-evidence-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(staging)
+		evFiles, err := ci.StageEvidence(".", *head, cfg.Spec.CI.EvidenceDir, staging, files, cfg.Spec.CI.Attestation.Required)
+		if err != nil {
+			return err
 		}
 		var verify func(string) (string, error)
 		if at := cfg.Spec.CI.Attestation; at.Required {
@@ -454,7 +456,7 @@ func cmdCI(args []string) error {
 		}
 	}
 	if !rep.Pass {
-		os.Exit(1)
+		return fmt.Errorf("CI gate rejected the change")
 	}
 	return nil
 }

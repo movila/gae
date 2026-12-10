@@ -14,6 +14,10 @@ import (
 	"github.com/gae-dev/gae/internal/normalize"
 )
 
+func testEvidenceFiles(path string) []EvidenceFile {
+	return []EvidenceFile{{Name: path, Path: path}}
+}
+
 func logged(t *testing.T, dir string, key []byte, path string, result engine.Result) string {
 	t.Helper()
 	cfg := config.Default()
@@ -37,7 +41,7 @@ func eng(t *testing.T) *engine.Engine {
 
 func TestCleanEvidencePasses(t *testing.T) {
 	f := logged(t, t.TempDir(), nil, "src/a.go", engine.Allow)
-	r := CheckEvidence(context.Background(), eng(t), []string{f}, nil, []string{"abc1234"}, nil)
+	r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, []string{"abc1234"}, nil)
 	if len(r.Findings) != 0 || r.Entries != 1 {
 		t.Fatalf("%+v", r)
 	}
@@ -46,7 +50,7 @@ func TestCleanEvidencePasses(t *testing.T) {
 func TestLocalAllowThatCIDeniesIsCaught(t *testing.T) {
 	// The agent's machine ran weakened policy and logged an allow for a secret write.
 	f := logged(t, t.TempDir(), nil, ".env", engine.Allow)
-	r := CheckEvidence(context.Background(), eng(t), []string{f}, nil, nil, nil)
+	r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, nil, nil)
 	if len(r.Findings) != 1 || !strings.Contains(r.Findings[0].Message, "allowed on the agent's machine") {
 		t.Fatalf("%+v", r)
 	}
@@ -54,7 +58,7 @@ func TestLocalAllowThatCIDeniesIsCaught(t *testing.T) {
 
 func TestLoggedDenyIsNotAFinding(t *testing.T) {
 	f := logged(t, t.TempDir(), nil, ".env", engine.Deny)
-	if r := CheckEvidence(context.Background(), eng(t), []string{f}, nil, nil, nil); len(r.Findings) != 0 {
+	if r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, nil, nil); len(r.Findings) != 0 {
 		t.Fatalf("a blocked action is evidence the control worked: %+v", r)
 	}
 }
@@ -70,18 +74,18 @@ func TestTamperedEvidenceFails(t *testing.T) {
 	f := logged(t, t.TempDir(), nil, "src/a.go", engine.Allow)
 	b, _ := os.ReadFile(f)
 	os.WriteFile(f, []byte(strings.Replace(string(b), "src/a.go", "src/b.go", 1)), 0o644)
-	if r := CheckEvidence(context.Background(), eng(t), []string{f}, nil, nil, nil); len(r.Findings) != 1 {
+	if r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, nil, nil); len(r.Findings) != 1 {
 		t.Fatalf("%+v", r)
 	}
 }
 
 func TestSignedEvidenceRequiredWhenKeyPresent(t *testing.T) {
 	f := logged(t, t.TempDir(), nil, "src/a.go", engine.Allow) // agent produced an unsigned log
-	if r := CheckEvidence(context.Background(), eng(t), []string{f}, []byte("ci-key"), nil, nil); len(r.Findings) != 1 {
+	if r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), []byte("ci-key"), nil, nil); len(r.Findings) != 1 {
 		t.Fatalf("%+v", r)
 	}
 	g := logged(t, t.TempDir(), []byte("ci-key"), "src/a.go", engine.Allow)
-	if r := CheckEvidence(context.Background(), eng(t), []string{g}, []byte("ci-key"), nil, nil); len(r.Findings) != 0 {
+	if r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(g), []byte("ci-key"), nil, nil); len(r.Findings) != 0 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -96,7 +100,7 @@ func TestApprovalClassEvidenceNeedsReviewer(t *testing.T) {
 	dir := t.TempDir()
 	evidence.Append(dir, "s2", evidence.Entry{Hook: "PreToolUse", Action: a,
 		Decision: engine.Decision{Result: engine.Approval, Reasons: []string{"merge"}}}, nil)
-	ev := CheckEvidence(context.Background(), eng(t), []string{evidence.SessionFile(dir, "s2")}, nil, nil, nil)
+	ev := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(evidence.SessionFile(dir, "s2")), nil, nil, nil)
 	if ev.ApprovalEntries != 1 || len(ev.Findings) != 0 {
 		t.Fatalf("%+v", ev)
 	}
@@ -129,12 +133,12 @@ func TestAgentCommitDetection(t *testing.T) {
 func TestAttestationRejectionIsAFindingAndSkipsTrust(t *testing.T) {
 	f := logged(t, t.TempDir(), nil, "src/a.go", engine.Allow)
 	reject := func(string) (string, error) { return "", fmt.Errorf("no attestation bundle") }
-	r := CheckEvidence(context.Background(), eng(t), []string{f}, nil, nil, reject)
+	r := CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, nil, reject)
 	if len(r.Findings) != 1 || !strings.Contains(r.Findings[0].Message, "attestation") || r.Entries != 0 {
 		t.Fatalf("unattested evidence must not be trusted or counted: %+v", r)
 	}
 	accept := func(string) (string, error) { return "dev@example.com", nil }
-	r = CheckEvidence(context.Background(), eng(t), []string{f}, nil, nil, accept)
+	r = CheckEvidence(context.Background(), eng(t), testEvidenceFiles(f), nil, nil, accept)
 	if len(r.Findings) != 0 || r.Signers[f] != "dev@example.com" {
 		t.Fatalf("%+v", r)
 	}

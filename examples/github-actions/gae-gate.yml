@@ -1,6 +1,5 @@
-# GAE gate: copy to .github/workflows/gae-gate.yml, then mark the job a REQUIRED status check
-# (branch protection / ruleset) and protect this file, .github/gae/, gae.yaml and CODEOWNERS with CODEOWNERS.
-# Without those two repository settings this workflow is advisory, not a control.
+# Advisory integration example. The PR checkout supplies the workflow inputs and installer.
+# For independent enforcement, see the protected-source workflow in .github/workflows/gae-gate.yml.
 name: gae-gate
 
 on:
