@@ -1,6 +1,6 @@
 # Agent adapters
 
-Part of the [GAE documentation](../README.md#documentation). Moved from the README unchanged except for heading levels and link paths.
+Part of the [GAE documentation](../README.md#documentation).
 
 | | Claude Code | Codex |
 | --- | --- | --- |
@@ -12,6 +12,16 @@ Part of the [GAE documentation](../README.md#documentation). Moved from the READ
 
 `internal/parity` asserts that the same actions get the same policy decision from both adapters.
 The only intended difference is how `approval` is surfaced.
+
+## Task worktrees
+
+Use a separate worktree and branch for each concurrent task. Run `gae init` and `gae agent configure`
+from that worktree's root. `gae doctor` reports the root, branch, current commit, and `GAE_TASK_ID`,
+and warns on a configured protected branch.
+
+Hooks, `gae eval`, and `gae ci check` load `gae.yaml` from the checkout containing their working
+directory, including when invoked from a subdirectory. Explicit file and policy paths retain their
+invocation-relative meaning. Outside Git, GAE uses the working directory as the workspace.
 
 ## Codex approvals
 

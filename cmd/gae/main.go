@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/movila/gae/internal/attest"
@@ -18,6 +19,7 @@ import (
 	"github.com/movila/gae/internal/engine"
 	"github.com/movila/gae/internal/evidence"
 	"github.com/movila/gae/internal/normalize"
+	"github.com/movila/gae/internal/workspace"
 )
 
 // version is set at release time: -ldflags "-X main.version=v1.2.3".
@@ -36,7 +38,7 @@ Usage:
   gae evidence export [--session ID] [--sign]
                                    copy verified session logs into the evidence dir; --sign attests them (Sigstore)
   gae evidence verify FILE...      verify hash chains (set GAE_EVIDENCE_KEY for signed logs)
-  gae doctor                       check repository readiness
+  gae doctor                       show workspace and repository readiness
 
 Flags (eval, hook):
   --policies DIR   use policy packs from DIR instead of the embedded ones
@@ -144,7 +146,11 @@ func cmdEval(args []string) error {
 	if err := json.NewDecoder(r).Decode(&action); err != nil {
 		return fmt.Errorf("invalid action JSON: %w", err)
 	}
-	cfg, _, err := config.Load(".")
+	ws, err := workspace.Resolve(".")
+	if err != nil {
+		return err
+	}
+	cfg, _, err := config.Load(ws.Root)
 	if err != nil {
 		return err
 	}
@@ -201,11 +207,11 @@ func hookDecision(agent string, r engine.Result) string {
 
 // evaluate normalizes one hook payload and returns the combined decision, logging each action.
 func evaluate(agent, policyDir string, in normalize.HookInput) (engine.Decision, error) {
-	dir := in.Cwd
-	if dir == "" {
-		dir = "."
+	ws, err := workspace.Resolve(in.Cwd)
+	if err != nil {
+		return engine.Decision{}, err
 	}
-	cfg, _, err := config.Load(dir)
+	cfg, _, err := config.Load(ws.Root)
 	if err != nil {
 		return engine.Decision{}, err
 	}
@@ -225,7 +231,7 @@ func evaluate(agent, policyDir string, in normalize.HookInput) (engine.Decision,
 			return engine.Decision{}, err
 		}
 		decisions = append(decisions, d)
-		logDecision(dir, in.SessionID, evidence.Entry{
+		logDecision(ws.Root, in.SessionID, evidence.Entry{
 			Hook: hookEvent(agent, in), Action: a, Decision: d,
 			ToolUseID: in.ToolUseID, TurnID: in.TurnID, ToolName: in.ToolName, InputDigest: normalize.InputDigest(in.ToolInput),
 		})
@@ -418,7 +424,11 @@ func cmdCI(args []string) error {
 	if *base == "" {
 		return fmt.Errorf("--base is required")
 	}
-	cfg, _, err := config.Load(".")
+	ws, err := workspace.Resolve(".")
+	if err != nil {
+		return err
+	}
+	cfg, _, err := config.Load(ws.Root)
 	if err != nil {
 		return err
 	}
@@ -426,7 +436,7 @@ func cmdCI(args []string) error {
 	if err != nil {
 		return err
 	}
-	files, err := ci.ChangedFiles(".", *base, *head)
+	files, err := ci.ChangedFiles(ws.Root, *base, *head)
 	if err != nil {
 		return err
 	}
@@ -440,7 +450,7 @@ func cmdCI(args []string) error {
 		return err
 	}
 	if !*noEvidence {
-		agentCommits, err := ci.AgentCommits(".", *base, *head, cfg.Spec.CI.AgentCommitPatterns)
+		agentCommits, err := ci.AgentCommits(ws.Root, *base, *head, cfg.Spec.CI.AgentCommitPatterns)
 		if err != nil {
 			return err
 		}
@@ -449,7 +459,7 @@ func cmdCI(args []string) error {
 			return err
 		}
 		defer os.RemoveAll(staging)
-		evFiles, err := ci.StageEvidence(".", *head, cfg.Spec.CI.EvidenceDir, staging, files, cfg.Spec.CI.Attestation.Required)
+		evFiles, err := ci.StageEvidence(ws.Root, *head, cfg.Spec.CI.EvidenceDir, staging, files, cfg.Spec.CI.Attestation.Required)
 		if err != nil {
 			return err
 		}
@@ -514,21 +524,23 @@ func cmdEvidence(args []string) error {
 		sign := fl.Bool("sign", false, "sign each exported file with Sigstore (run this yourself, not from an agent)")
 		keyPath := fl.String("key", "", "sign with this cosign private key instead of keyless (weaker; see README)")
 		_ = fl.Parse(args[1:])
-		cfg, _, err := config.Load(".")
+		ws, err := workspace.Resolve(".")
 		if err != nil {
 			return err
 		}
-		src := filepath.Join(".gae", "sessions")
-		var files []string
-		if *session != "" {
-			files = []string{evidence.SessionFile(src, *session)}
-		} else if files, err = filepath.Glob(filepath.Join(src, "*.jsonl")); err != nil {
+		cfg, _, err := config.Load(ws.Root)
+		if err != nil {
 			return err
 		}
-		if len(files) == 0 {
-			return fmt.Errorf("no session logs in %s", src)
+		files, exportRoot, err := findExportLogs(ws, *session)
+		if err != nil {
+			return err
 		}
-		if err := os.MkdirAll(cfg.Spec.CI.EvidenceDir, 0o755); err != nil {
+		destDir := cfg.Spec.CI.EvidenceDir
+		if !filepath.IsAbs(destDir) && exportRoot != ws.Directory {
+			destDir = filepath.Join(exportRoot, destDir)
+		}
+		if err := os.MkdirAll(destDir, 0o755); err != nil {
 			return err
 		}
 		for _, f := range files {
@@ -539,7 +551,7 @@ func cmdEvidence(args []string) error {
 			if err != nil {
 				return err
 			}
-			dst := filepath.Join(cfg.Spec.CI.EvidenceDir, filepath.Base(f))
+			dst := filepath.Join(destDir, filepath.Base(f))
 			if old, err := os.ReadFile(dst); err == nil && string(old) != string(b) {
 				if _, err := os.Stat(attest.BundlePath(dst)); err == nil {
 					os.Remove(attest.BundlePath(dst)) // the old signature no longer matches
@@ -574,10 +586,40 @@ func cmdEvidence(args []string) error {
 }
 
 func cmdDoctor() error {
-	_, found, err := config.Load(".")
+	ws, err := workspace.Resolve(".")
 	if err != nil {
 		return err
 	}
+	cfg, found, err := config.Load(ws.Root)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Workspace:", ws.Root)
+	if ws.IsGit {
+		branch, head, err := ws.Head()
+		if err != nil {
+			return err
+		}
+		if branch != "" && slices.Contains(cfg.Spec.Policy.ProtectedBranches, branch) {
+			fmt.Printf("  warn  checked out on protected branch %q\n", branch)
+		}
+		if branch == "" {
+			branch = "(detached HEAD)"
+		}
+		if head == "" {
+			head = "(unborn branch)"
+		}
+		fmt.Println("Branch:", branch)
+		fmt.Println("HEAD:", head)
+	} else {
+		fmt.Println("Git: standalone mode")
+	}
+	taskID := os.Getenv("GAE_TASK_ID")
+	if taskID == "" {
+		taskID = "(unset)"
+	}
+	fmt.Println("Task:", taskID)
+
 	check := func(ok bool, okMsg, badMsg string) {
 		if ok {
 			fmt.Println("  ok  ", okMsg)
@@ -585,7 +627,10 @@ func cmdDoctor() error {
 			fmt.Println("  warn", badMsg)
 		}
 	}
-	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	exists := func(p string) bool {
+		_, err := os.Stat(filepath.Join(ws.Root, p))
+		return err == nil
+	}
 	check(found, "gae.yaml present", "gae.yaml missing (run gae init)")
 	check(exists(".claude/settings.json"), "Claude Code settings present", "Claude Code hook not configured (gae agent configure claude-code)")
 	check(exists(".codex/hooks.json"), "Codex hooks present (trust them via /hooks)", "Codex hook not configured (gae agent configure codex)")
