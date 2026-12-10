@@ -25,7 +25,7 @@ jobs:
       - name: Install gae
         env:
           GH_TOKEN: ${{ github.token }}
-          GAE_REPO: OWNER/gae        # TODO: the repository that publishes gae releases
+          GAE_REPO: movila/gae       # the repository that publishes gae releases
           GAE_VERSION: v0.1.0        # TODO: a released version (never 'latest')
           GAE_SHA256: REPLACE_ME     # TODO: digest of gae_<version>_linux_amd64 from that release's SHA256SUMS
         run: |

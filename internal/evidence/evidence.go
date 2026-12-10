@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/normalize"
 )
 
 const (

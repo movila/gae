@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gae-dev/gae/internal/config"
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/config"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/normalize"
 )
 
 func git(t *testing.T, dir string, args ...string) {

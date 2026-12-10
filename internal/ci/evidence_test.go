@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gae-dev/gae/internal/config"
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/evidence"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/config"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/evidence"
+	"github.com/movila/gae/internal/normalize"
 )
 
 func testEvidenceFiles(path string) []EvidenceFile {

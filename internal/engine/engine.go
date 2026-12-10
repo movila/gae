@@ -13,7 +13,7 @@ import (
 	"github.com/open-policy-agent/opa/v1/rego"
 	"github.com/open-policy-agent/opa/v1/storage/inmem"
 
-	"github.com/gae-dev/gae/policies"
+	"github.com/movila/gae/policies"
 )
 
 type Result string

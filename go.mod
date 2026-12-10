@@ -1,4 +1,4 @@
-module github.com/gae-dev/gae
+module github.com/movila/gae
 
 go 1.27.5
 

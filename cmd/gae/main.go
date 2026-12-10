@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gae-dev/gae/internal/attest"
-	"github.com/gae-dev/gae/internal/ci"
-	"github.com/gae-dev/gae/internal/config"
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/evidence"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/attest"
+	"github.com/movila/gae/internal/ci"
+	"github.com/movila/gae/internal/config"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/evidence"
+	"github.com/movila/gae/internal/normalize"
 )
 
 // version is set at release time: -ldflags "-X main.version=v1.2.3".

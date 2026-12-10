@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gae-dev/gae/internal/config"
+	"github.com/movila/gae/internal/config"
 )
 
 type Body struct {

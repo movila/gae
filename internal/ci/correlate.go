@@ -3,8 +3,8 @@ package ci
 import (
 	"fmt"
 
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/evidence"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/evidence"
 )
 
 // Correlation summarizes what a session's PostToolUse entries say about execution.

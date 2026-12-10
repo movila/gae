@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gae-dev/gae/internal/engine"
-	"github.com/gae-dev/gae/internal/evidence"
-	"github.com/gae-dev/gae/internal/normalize"
+	"github.com/movila/gae/internal/engine"
+	"github.com/movila/gae/internal/evidence"
+	"github.com/movila/gae/internal/normalize"
 )
 
 // AgentCommits returns the short SHAs of commits in base..head whose message matches any pattern.
