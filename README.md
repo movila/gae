@@ -265,3 +265,8 @@ examples/        sample actions
 2. ~~Codex adapter~~ and ~~`PermissionRequest` approvals~~ (done, with the gap above). ~~CI approval gate~~ (done, file-level). ~~Decision-log evidence~~, ~~Sigstore attestations~~, ~~pinned verified releases~~ (scripted, untested on GitHub) and ~~execution records for Codex and Claude Code~~ (done). Next: publish a first real release and verify the provenance path end to end on GitHub.
 3. Task contracts, shared context resolution, CI gates, readiness scoring.
 4. Central policy distribution (OPA bundles), identity, telemetry, dashboards.
+
+## License and security
+
+Licensed under the [Apache License 2.0](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md); please do not
+open a public issue.
