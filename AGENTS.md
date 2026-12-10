@@ -46,6 +46,14 @@ embedded OPA · `internal/ci` PR gate and evidence checks · `internal/evidence`
 7. **Do not push, merge, tag or change repository settings** unless the user asked for that specific action.
 8. **Use secrets safely.** Never read or print `.env`, keys or tokens, and never put them in a log, a test or a PR.
 
+## Git workflow
+
+- Use one branch and one PR per coherent engineering objective. Multiple related commits can belong to the same PR.
+- Use the [PR template](.github/pull_request_template.md) and reuse the task context. Aim for 150 words, focusing on the
+  objective, rationale, and actual verification results. Link relevant issues, PRs, ADRs, or GAE sessions.
+- Record durable architectural decisions in ADRs. Get explicit maintainer approval for security-sensitive or
+  architectural changes. Reserve additional AI review for consequential changes or when requested.
+
 ## Style
 
-Small, reviewable changes; one concern per PR. Prefer failing closed. Comments explain why, not what.
+Keep changes small and reviewable. Prefer failing closed. Use comments to explain decisions.
