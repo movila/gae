@@ -1,16 +1,2 @@
-apiVersion: gae.dev/v1alpha1
-kind: EngineeringPolicy
-metadata:
-  name: gae
-spec:
-  runtime:
-    environment: development
-    principal:
-      id: local-developer
-      role: developer
-  policy:
-    protectedBranches: [main]
-    requireTaskId: false
-    approvedMcpServers: []
-  ci:
-    evidenceDir: gae-evidence
+# Synthetic pilot fixture
+candidate-only: [
