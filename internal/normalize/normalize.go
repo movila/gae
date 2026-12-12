@@ -180,6 +180,25 @@ var (
 	awsReadV = regexp.MustCompile(`^(describe|list|get|head|search)`)
 )
 
+// gitCommand rewrites a git invocation to "git <subcommand> ...": it drops a leading path, wrappers
+// such as "command", and git's global options. Anything else is returned unchanged.
+func gitCommand(toks []string) []string {
+	i := 0
+	for i < len(toks) && (toks[i] == "command" || toks[i] == "env" || toks[i] == "nohup" || toks[i] == "time" || envRe.MatchString(toks[i])) {
+		i++
+	}
+	if i == len(toks) || path.Base(strings.Trim(toks[i], `({"'\`)) != "git" {
+		return toks
+	}
+	for i++; i < len(toks) && strings.HasPrefix(toks[i], "-"); i++ {
+		switch toks[i] {
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env":
+			i++ // the option's value is the next word
+		}
+	}
+	return append([]string{"git"}, toks[min(i, len(toks)):]...)
+}
+
 // hiddenPaths finds path-like pieces written inside a token: attached redirections (`>file`),
 // substitutions (`$(rm file)`), key=value forms (`of=file`, `--output=file`) and values attached to
 // a short option (`-ofile`).
@@ -246,7 +265,9 @@ func classifySegment(seg string) Body {
 	for len(toks) > 0 && (envRe.MatchString(toks[0]) || toks[0] == "sudo") {
 		toks = toks[1:]
 	}
-	cmd := strings.Join(toks, " ")
+	// Git is matched on its subcommand, however it was invoked. Paths still come from toks as written.
+	words := gitCommand(toks)
+	cmd := strings.Join(words, " ")
 	var args, paths []string
 	for _, t := range toks[min(1, len(toks)):] {
 		t = strings.Trim(t, `"'`)
@@ -275,7 +296,7 @@ func classifySegment(seg string) Body {
 	case isSigning(toks):
 		return Body{Type: "evidence.sign", Command: seg, Paths: paths}
 	case strings.HasPrefix(cmd, "git push"):
-		return gitPush(toks, seg, paths)
+		return gitPush(words, seg, paths)
 	case strings.HasPrefix(cmd, "git commit"):
 		base.Type = "git.commit"
 	case strings.HasPrefix(cmd, "gh pr create"):
@@ -296,7 +317,8 @@ func classifySegment(seg string) Body {
 }
 
 func gitPush(toks []string, seg string, paths []string) Body {
-	b := Body{Type: "git.push", Command: seg, Paths: nil}
+	// A push line can still redirect into a file, so path rules see its paths too.
+	b := Body{Type: "git.push", Command: seg, Paths: paths}
 	var pos []string
 	for _, t := range toks[2:] {
 		switch {
