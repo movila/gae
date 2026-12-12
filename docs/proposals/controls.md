@@ -119,6 +119,49 @@ and changed, retries, elapsed time to passing verification, and whether the chan
 tokens only where the agent exposes reliable usage. Report unavailable measurements explicitly. Treat the pilot as
 exploratory and require comparable repeated runs before claiming an efficiency or productivity improvement.
 
+## Conventions
+
+A convention is a control whose parameters hold the repository's preference. It uses the catalog, adoption entries,
+modes and three states above; it needs no separate schema or engine. These two are **design only**, and implementing
+them waits for the catalog and modularity pilot below.
+
+| Proposed ID | Outcome | Parameters | Structural check |
+| --- | --- | --- | --- |
+| GAE-DEL-003 | Branch names follow the repository's convention | `prefixes`, `exempt` | The pull request's head branch starts with an allowed prefix or matches an exemption |
+| GAE-DEL-004 | Pull requests describe the required points | `requiredSections` | Each named heading exists and has text other than template comments |
+
+Both start in `warn`. GAE supplies defaults; the repository chooses. For this repository a starting point would be:
+
+```yaml
+      - id: GAE-DEL-003
+        version: "1.0.0"
+        mode: warn
+        parameters:
+          prefixes: ["feat/", "fix/", "docs/", "refactor/", "chore/"]
+          exempt: ["codex/**", "gae-pilot/**"]
+      - id: GAE-DEL-004
+        version: "1.0.0"
+        mode: warn
+        parameters:
+          requiredSections: ["Objective", "Changes", "Verification", "Risk"]
+```
+
+`exempt` is part of the convention's own settings, not the general exception mechanism deferred below. A change to
+either list is a reviewed edit to `gae.yaml`.
+
+- **Modes.** `guide` puts the convention where agents and people read it (`AGENTS.md`, the PR template). `warn` reports
+  a deviation in CI and succeeds. `enforce` fails a check that the repository requires. A local hook may warn early, but
+  it is not the enforcement point: a command can be written too many ways.
+- **Native controls first.** Use the PR template for guidance, and the provider's own branch-name rule where the
+  provider and plan offer one. GAE checks only what the platform cannot, and reports which of the two it relied on.
+- **Deterministic.** Both checks are string and heading tests, with no model call. The branch name and PR body are
+  untrusted input and are never interpolated into a shell command. A CI check must run again when the body is edited.
+- **Structure is not quality.** A passing check shows that a `Risk` section has text. It does not show that the risk was
+  assessed. That judgment stays with the reviewer, and a report must say which was checked.
+- **Length is advice.** Aim for about 150 words in a PR description. It is writing guidance and is never checked.
+
+Open: whether agent-specific prefixes such as `codex/` are part of the convention or an exemption.
+
 ## Implementation sequence
 
 1. Review this proposal and ADR 0009.
@@ -126,6 +169,7 @@ exploratory and require comparable repeated runs before claiming an efficiency o
    for the warning pilot. Use the existing protection controls as catalog references. Each verification result needs
    evidence from its own mechanism.
 3. Run the pilot and use the findings to decide which definitions, modes and profile presets should ship next.
+4. Then implement the two [conventions](#conventions), in `warn` mode.
 
 Defer blueprints, exception management, centralized dashboards, regulatory mappings, and multi-agent scheduling
 until demonstrated adoption warrants them. Keep [Minimum Effective Governance](../adr/0002-minimum-effective-governance.md),
