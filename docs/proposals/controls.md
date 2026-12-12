@@ -99,7 +99,7 @@ checks would be opt-in and would report **unverified** when they cannot run, nev
 
 A control need not restrict anything. It has one of three purposes:
 
-- **Protect:** prevent an unacceptable outcome (the six controls above).
+- **Protect:** prevent an unacceptable outcome (the controls above).
 - **Guide:** establish a preferred practice, such as project structure, task size or decision records.
 - **Optimize:** improve efficiency, such as loading only relevant instructions. This is a hypothesis until measured
   ([ADR 0002](../adr/0002-minimum-effective-governance.md) records that GAE has no such data yet).
