@@ -2,11 +2,16 @@
 
 **One governance framework. Any coding agent.**
 
+GAE exists to **protect** against unsafe or unreliable agent actions, **guide** agents and repositories toward good
+practice, and **optimize** the path to delivery.
+
 GAE separates engineering governance from the agents doing the work, the way OPA separates policy from applications.
 Tool calls from a coding agent are normalized into a **canonical action**, evaluated by **OPA/Rego** policy packs, and
 answered with `allow`, `deny` or `approval`. Policies are written once and shared across agents.
 
 > Status: Phase 1 prototype. Two adapters (Claude Code, Codex), four reference policy packs, no enterprise control plane yet.
+>
+> Today GAE mostly protects. Guidance so far is documents ([AGENTS.md](AGENTS.md), [decision records](docs/adr/README.md)), and optimization is an unmeasured hypothesis ([ADR 0002](docs/adr/0002-minimum-effective-governance.md)).
 
 ```
 agent tool call ──► adapter ──► canonical action ──► OPA (Rego packs) ──► allow | deny | approval
