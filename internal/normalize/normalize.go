@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"path"
 	"regexp"
 	"strings"
 
@@ -179,14 +180,52 @@ var (
 	awsReadV = regexp.MustCompile(`^(describe|list|get|head|search)`)
 )
 
+// hiddenPaths finds path-like pieces written inside a token: attached redirections (`>file`),
+// substitutions (`$(rm file)`), key=value forms (`of=file`, `--output=file`) and values attached to
+// a short option (`-ofile`).
+func hiddenPaths(toks []string) []string {
+	var out []string
+	for i, t := range toks {
+		pieces := strings.FieldsFunc(t, func(r rune) bool { return strings.ContainsRune("<>=()$`&|{};", r) })
+		if i > 0 && len(t) > 2 && t[0] == '-' && t[1] != '-' {
+			pieces = append(pieces, t[2:])
+		}
+		for _, p := range pieces {
+			p = strings.Trim(p, `"'`)
+			// An unchanged token is already in the arguments (or is the command name).
+			if p != "" && p != t && !strings.HasPrefix(p, "-") {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // ClassifyShell splits a shell line and classifies each segment. This is a best-effort
 // SOFT control: it cannot see through scripts or interpreters. Hard controls (IAM,
 // sandbox, protected branches) must back every policy that matters.
 func ClassifyShell(line string) []Body {
 	var out []Body
+	dir := "" // where an earlier `cd` in this line left the shell
 	for _, seg := range splitRe.Split(strings.TrimSpace(line), -1) {
-		if seg = strings.TrimSpace(seg); seg != "" {
-			out = append(out, classifySegment(seg))
+		if seg = strings.TrimSpace(seg); seg == "" {
+			continue
+		}
+		b := classifySegment(seg)
+		if dir != "" {
+			for _, p := range b.Paths {
+				if !path.IsAbs(p) {
+					b.Paths = append(b.Paths, path.Join(dir, p))
+				}
+			}
+		}
+		out = append(out, b)
+		if f := strings.Fields(strings.TrimLeft(seg, "({ ")); len(f) > 1 && f[0] == "cd" {
+			if target := strings.Trim(f[1], `"')}`); path.IsAbs(target) {
+				dir = target
+			} else {
+				dir = path.Join(dir, target)
+			}
 		}
 	}
 	if len(out) == 0 {
@@ -208,7 +247,8 @@ func classifySegment(seg string) Body {
 			args = append(args, t)
 		}
 	}
-	paths = args
+	// Paths is what path rules look at. It only ever adds to the arguments, so it cannot lift a denial.
+	paths = append(append([]string(nil), args...), hiddenPaths(toks)...)
 	base := Body{Type: "shell.execute", Command: seg, Paths: paths}
 
 	switch {

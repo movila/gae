@@ -24,12 +24,12 @@ sensitive(p) if {
 # In CI the same change is allowed only with human approval.
 governance_patterns := [
 	`(^|/)gae\.ya?ml$`,
-	`(^|/)\.gae/`,
+	`(^|/)\.gae(/|$)`,
 	`(^|/)\.claude/settings(\.local)?\.json$`,
 	`(^|/)\.codex/(hooks\.json|config\.toml)$`,
 	`(^|/)\.github/workflows/gae-[^/]*\.ya?ml$`,
 	`(^|/)CODEOWNERS$`,
-	`(^|/)\.github/gae/`,
+	`(^|/)\.github/gae(/|$)`,
 ]
 
 governance_path(p) if {
