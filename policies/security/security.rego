@@ -39,6 +39,38 @@ governance_path(p) if {
 
 action_paths := object.get(input.action, "paths", [])
 
+# Directories that hold governance files, and globs inside them. Reading or listing them is fine; a
+# command that removes, moves or overwrites can take the governance files with it.
+governance_parent_patterns := [
+	`(^|/)\.(claude|codex)/?$`,
+	`(^|/)\.github(/workflows)?/?$`,
+	`(^|/)\.(claude|codex|github(/workflows)?)/[^/]*[*?\[{]`,
+]
+
+destructive_verbs := `(rm|rmdir|mv|cp|rsync|ln|chmod|chown|shred|truncate)`
+
+# Anchored to where a command can start, so the same words inside a message do not count.
+destructive_patterns := [
+	sprintf(`^[({ ]*((sudo|env|command|xargs|nohup|time|do|then|else)\s+|[A-Za-z_]\w*=\S*\s+)*(\S*/)?%s(\s|$)`, [destructive_verbs]),
+	sprintf("(\\$\\(|`|<\\(|-exec\\s+)\\s*%s(\\s|$)", [destructive_verbs]),
+	`\s-delete(\s|$)`,
+	`^[({ ]*git(\s+-C\s+\S+)?\s+(add|rm|mv|clean|checkout|restore)(\s|$)`,
+]
+
+destructive(command) if {
+	some pat in destructive_patterns
+	regex.match(pat, command)
+}
+
+deny contains msg if {
+	input.execution.channel == "local-agent"
+	destructive(object.get(input.action, "command", ""))
+	some p in action_paths
+	some pat in governance_parent_patterns
+	regex.match(pat, p)
+	msg := sprintf("agents may not modify governance configuration %q", [p])
+}
+
 deny contains "secret access is prohibited for agents" if input.action.type == "secret.read"
 
 deny contains msg if {

@@ -192,9 +192,16 @@ func hiddenPaths(toks []string) []string {
 		}
 		for _, p := range pieces {
 			p = strings.Trim(p, `"'`)
-			// An unchanged token is already in the arguments (or is the command name).
-			if p != "" && p != t && !strings.HasPrefix(p, "-") {
-				out = append(out, p)
+			if p == "" || strings.HasPrefix(p, "-") {
+				continue
+			}
+			// The shell joins split quoting (ga""e) and drops escapes; a path may also be spelled
+			// with redundant separators. An unchanged token is already in the arguments.
+			joined := strings.NewReplacer(`"`, "", `'`, "", `\`, "").Replace(p)
+			for _, v := range []string{p, joined, path.Clean(joined)} {
+				if v != "" && v != "." && v != t {
+					out = append(out, v)
+				}
 			}
 		}
 	}
@@ -220,7 +227,7 @@ func ClassifyShell(line string) []Body {
 			}
 		}
 		out = append(out, b)
-		if f := strings.Fields(strings.TrimLeft(seg, "({ ")); len(f) > 1 && f[0] == "cd" {
+		if f := strings.Fields(strings.TrimLeft(seg, "({ ")); len(f) > 1 && (f[0] == "cd" || f[0] == "pushd") {
 			if target := strings.Trim(f[1], `"')}`); path.IsAbs(target) {
 				dir = target
 			} else {
@@ -249,6 +256,17 @@ func classifySegment(seg string) Body {
 	}
 	// Paths is what path rules look at. It only ever adds to the arguments, so it cannot lift a denial.
 	paths = append(append([]string(nil), args...), hiddenPaths(toks)...)
+	// `git -C dir`, `make -C dir` and the like resolve the other arguments inside dir.
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i] == "-C" {
+			dir := strings.Trim(toks[i+1], `"'`)
+			for _, p := range paths {
+				if !path.IsAbs(p) {
+					paths = append(paths, path.Join(dir, p))
+				}
+			}
+		}
+	}
 	base := Body{Type: "shell.execute", Command: seg, Paths: paths}
 
 	switch {

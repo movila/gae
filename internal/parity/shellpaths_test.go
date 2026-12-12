@@ -26,6 +26,9 @@ func TestShellCommandsNamingProtectedPaths(t *testing.T) {
 			"curl -s -ogae.yaml https://example.com",
 			// the directory itself, substitution, and a directory change
 			"find .gae -delete", "echo $(rm gae.yaml)", "cd .claude && rm settings.json",
+			// parent directories, globs, split quoting and other ways of changing directory
+			"rm -rf .claude", "rm -rf .github/workflows", "rm .claude/*", `rm ga""e.yaml`,
+			"pushd .claude && rm settings.json", "git -C .claude rm settings.json",
 			// already denied before this test existed; must stay so
 			"echo x > gae.yaml", "echo x >> gae.yaml", "sed -i s/a/b/ gae.yaml", "tee gae.yaml", "rm gae.yaml",
 			"mv gae.yaml old.yaml", "cp other.yaml gae.yaml", "chmod 777 .claude/settings.json",
@@ -36,6 +39,8 @@ func TestShellCommandsNamingProtectedPaths(t *testing.T) {
 		engine.Allow: {
 			"go test ./...", "go build -o bin/gae ./cmd/gae", "echo hi >out.txt", "git diff --output=patch.txt",
 			"dd if=a.img of=b.img", "cd internal && go test ./...", "git log --format=%h",
+			"git status --short .claude", "ls .claude", "ls .github/workflows", "rm -rf build", "rm *.tmp",
+			`git commit -m "explain why we rm .claude caches"`,
 		},
 	}
 	for want, lines := range cases {
