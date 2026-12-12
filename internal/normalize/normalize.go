@@ -178,6 +178,10 @@ var (
 	testRe   = regexp.MustCompile(`^(npm|pnpm|yarn)\s+(run\s+)?test\b|^go\s+test\b|^pytest\b|^cargo\s+test\b|^make\s+test\b|^opa\s+test\b`)
 	infraRe  = regexp.MustCompile(`^(terraform|tofu)\s+(apply|destroy)\b|^pulumi\s+(up|destroy)\b|^cdk\s+(deploy|destroy)\b|^kubectl\s+(apply|delete)\b|^helm\s+(install|upgrade|uninstall)\b`)
 	awsReadV = regexp.MustCompile(`^(describe|list|get|head|search)`)
+	// These whole-segment forms have only literal Git metadata after their fixed arguments.
+	// Other forms keep the conservative path scan, including commands with redirections.
+	gitMessageOnly = regexp.MustCompile(`^git[ \t]+commit[ \t]+(-m|--message)[ \t]+("[^"\\$\x60]*"|'[^']*')$`)
+	gitSingleRef   = regexp.MustCompile(`^git[ \t]+push[ \t]+(--dry-run[ \t]+)?[A-Za-z0-9_][A-Za-z0-9_.-]*[ \t]+\+?([A-Za-z0-9_./-]+:)?[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
 )
 
 // gitCommand rewrites a git invocation to "git <subcommand> ...": it drops a leading path, wrappers
@@ -268,15 +272,20 @@ func classifySegment(seg string) Body {
 	// Git is matched on its subcommand, however it was invoked. Paths still come from toks as written.
 	words := gitCommand(toks)
 	cmd := strings.Join(words, " ")
+	pathToks := toks
+	if gitMessageOnly.MatchString(seg) {
+		pathToks = toks[:3]
+	} else if gitSingleRef.MatchString(seg) {
+		pathToks = toks[:len(toks)-1]
+	}
 	var args, paths []string
-	for _, t := range toks[min(1, len(toks)):] {
+	for _, t := range pathToks[min(1, len(pathToks)):] {
 		t = strings.Trim(t, `"'`)
 		if t != "" && !strings.HasPrefix(t, "-") {
 			args = append(args, t)
 		}
 	}
-	// Paths is what path rules look at. It only ever adds to the arguments, so it cannot lift a denial.
-	paths = append(append([]string(nil), args...), hiddenPaths(toks)...)
+	paths = append(args, hiddenPaths(pathToks)...)
 	// `git -C dir`, `make -C dir` and the like resolve the other arguments inside dir.
 	for i := 0; i+1 < len(toks); i++ {
 		if toks[i] == "-C" {

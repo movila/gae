@@ -62,10 +62,20 @@ destructive(command) if {
 	regex.match(pat, command)
 }
 
+# A simple two-operand recursive copy only writes its destination. Keep the source in
+# action_paths so the sensitive-path and exact governance-path rules still inspect it.
+copy_source(command, p) if {
+	parts := regex.find_all_string_submatch_n(`^cp[ \t]+-[Rr][ \t]+([A-Za-z0-9_./-]+)[ \t]+([A-Za-z0-9_./-]+)$`, command, 1)
+	p == parts[0][1]
+	p != parts[0][2]
+}
+
 deny contains msg if {
 	input.execution.channel == "local-agent"
-	destructive(object.get(input.action, "command", ""))
+	command := object.get(input.action, "command", "")
+	destructive(command)
 	some p in action_paths
+	not copy_source(command, p)
 	some pat in governance_parent_patterns
 	regex.match(pat, p)
 	msg := sprintf("agents may not modify governance configuration %q", [p])
