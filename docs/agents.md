@@ -37,3 +37,14 @@ review an `approval` decision exists to guarantee.
 
 Codex-specific gaps (from its hook docs): hosted tools such as web search are not intercepted, `write_stdin`
 does not re-run the hook, and some tool paths can skip hooks. Hooks are not an enforcement boundary there either.
+
+## Shell transfers
+
+For simple literal copies, moves, and links, the shell classifier retains the stated paths and checks the target
+that an existing destination directory could receive. This catches writes under the source basename. The policy
+can refuse a backup that names a protected directory because command text alone cannot establish its effect.
+Make those backups in a separate owner session.
+
+The classifier does not resolve runtime filesystem state. Aliases, scripts, shell expansion, symlinks, and
+unsupported options can change the effective targets. Back sensitive controls with scoped permissions or a
+sandbox. Use the protected PR gate for repository delivery.

@@ -108,6 +108,40 @@ func TestGateWorkflowChangeNeedsApproval(t *testing.T) {
 	}
 }
 
+func TestRepositoryCanReportApprovalWithoutRequiringReview(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, config.FileName),
+		[]byte("spec:\n  ci:\n    allowApprovalWithoutReview: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	e, err := engine.New(ctx, "", cfg.Data())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := normalize.Runtime{Config: cfg}
+	r, err := Check(ctx, e, rt, []string{"gae.yaml"}, nil, "alice")
+	if err != nil || !r.Pass || len(r.NeedsOK) != 1 || len(r.Approvers) != 0 {
+		t.Fatalf("approval finding should stay visible and pass without review: %+v, %v", r, err)
+	}
+	r = r.WithEvidence(EvidenceReport{ApprovalEntries: 2})
+	if !r.Pass || r.Evidence.ApprovalEntries != 2 {
+		t.Fatalf("approval-class evidence should stay visible and pass without review: %+v", r)
+	}
+	r = r.WithEvidence(EvidenceReport{ApprovalEntries: 2, Findings: []Finding{{Message: "missing required evidence"}}})
+	if r.Pass {
+		t.Fatalf("evidence failures must still block: %+v", r)
+	}
+	r, err = Check(ctx, e, rt, []string{"gae.yaml", "fixtures/.ssh/placeholder.txt"}, nil, "alice")
+	if err != nil || r.Pass || len(r.Denied) != 1 {
+		t.Fatalf("policy denials must still block: %+v, %v", r, err)
+	}
+}
+
 func TestBadBaseRefErrors(t *testing.T) {
 	dir := repoWith(t, map[string]string{"a": "b"})
 	if _, err := ChangedFiles(dir, "nope", "feature"); err == nil {

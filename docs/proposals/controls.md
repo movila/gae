@@ -104,6 +104,24 @@ The first implementation accepts only `GAE-ARC-001` in `warn` mode. Its default 
 lines. The seven protection definitions are catalog references. Their mechanisms continue to operate through
 the existing settings and policies.
 
+### Results from GAE
+
+The paired task made `gae eval` reject unexpected arguments before reading an input file or standard input.
+Both runs started at `f75345f`, read `cmd/gae/main.go` and `cmd/gae/doctor.go`, and made the same three-line
+change in `main.go`. Both passed six CLI acceptance checks and the CLI package tests on the first attempt.
+
+| Setting | Source files read | Files changed | Retries | Time to passing checks |
+| --- | ---: | ---: | ---: | ---: |
+| Advisory disabled | 2 | 1 | 0 | 7.6 s |
+| Advisory enabled at 300 lines | 2 | 1 | 0 | 10.4 s |
+
+The warning flagged the existing 497-line `main.go` and prompted consideration of extracting `cmdEval`.
+The argument guard fit the existing handler, so the edit stayed in one file. The threshold remains advisory.
+The same agent ran the disabled variant first and carried that context into the enabled run. Times include
+deliberation and tools. The counts cover source files the agent read separately from the advisory scanner.
+There was no independent review of the trial or per-run token measurement. One pair cannot establish an
+efficiency or productivity effect.
+
 ### Acceptance checks
 
 The [acceptance script](../../scripts/controls_acceptance.py) exercises `gae doctor` in a disposable Git checkout.

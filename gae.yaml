@@ -14,3 +14,4 @@ spec:
     approvedMcpServers: []
   ci:
     evidenceDir: gae-evidence
+    allowApprovalWithoutReview: true

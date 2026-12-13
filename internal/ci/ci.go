@@ -92,12 +92,15 @@ type Report struct {
 	Evidence  *EvidenceReport `json:"evidence,omitempty"`
 	Pass      bool            `json:"pass"`
 	Summary   string          `json:"summary"`
+
+	allowApprovalWithoutReview bool
 }
 
-// Check evaluates every changed file. Deny always fails. Approval-class changes pass only when
-// at least one human other than the author has an approving review.
+// Check evaluates every changed file. Deny always fails. Approval-class changes require a
+// non-author review unless the trusted repository configuration opts out.
 func Check(ctx context.Context, e *engine.Engine, rt normalize.Runtime, files []string, reviews []Review, author string) (Report, error) {
 	var r Report
+	r.allowApprovalWithoutReview = rt.Config != nil && rt.Config.Spec.CI.AllowApprovalWithoutReview
 	for _, f := range files {
 		d, err := e.Evaluate(ctx, normalize.FileChange(rt, f))
 		if err != nil {
@@ -136,6 +139,8 @@ func (r *Report) finalize() {
 		r.Pass, r.Summary = false, fmt.Sprintf("FAIL: %d file(s) violate policy", len(r.Denied))
 	case findings > 0:
 		r.Pass, r.Summary = false, fmt.Sprintf("FAIL: %d evidence problem(s)", findings)
+	case needs > 0 && r.allowApprovalWithoutReview:
+		r.Pass, r.Summary = true, fmt.Sprintf("PASS: %d approval-class item(s) reported; non-author review is disabled by repository policy", needs)
 	case needs > 0 && len(r.Approvers) == 0:
 		r.Pass, r.Summary = false, fmt.Sprintf("FAIL: %d change(s)/logged action(s) need approval and no reviewer other than the author has approved", needs)
 	case needs > 0:

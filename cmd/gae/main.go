@@ -131,6 +131,9 @@ func cmdEval(args []string) error {
 	file := fl.String("f", "", "action JSON file")
 	pol := fl.String("policies", "", "policy directory")
 	_ = fl.Parse(args)
+	if fl.NArg() != 0 {
+		return fmt.Errorf("unexpected eval argument %q", fl.Arg(0))
+	}
 	var r io.Reader = os.Stdin
 	if *file != "" {
 		f, err := os.Open(*file)
