@@ -23,9 +23,23 @@ To enable the required check after the pilot:
    If the gate needs to be taken out of service, remove its required context while leaving the baseline
    branch protections active.
 
-The gate checks changed paths, verifies submitted evidence and uses the existing non-author review rule
-for approval-class findings. Review decisions are evaluated at run time. Review revocation and governing
-the exact deployment action are separate from this commit status.
+The gate checks changed paths, verifies submitted evidence and requires non-author review for approval-class
+findings by default. A repository can set `spec.ci.allowApprovalWithoutReview: true` in the trusted `gae.yaml`
+to keep those findings visible without requiring an approving reviewer. Hard policy denials, evidence validation
+and required attestations still block the gate on failure. The gate reads this setting from protected `main`.
+
+### GAE repository exception
+
+GAE enables this setting because the non-author requirement blocked approval-class changes for the solo
+maintainer. The maintainer explicitly accepted reduced authorization assurance. A successful status in this
+configuration records evaluation of the changes and evidence. It does not attest to an independent review
+or human-only authorization. Agents sharing the maintainer's credentials can act under that same identity.
+
+For this bootstrap only, the maintainer authorized temporarily removing `gae/protected-pr` from the required
+checks while retaining the PR requirement, `test`, strict up-to-date checks, and the other branch protections.
+Restore the original App-backed check immediately after the bootstrap merge, or on failure. Record the before
+and after ruleset and verification in the bootstrap PR. Review decisions and any later withdrawal are separate
+from the published commit status.
 
 When running `gae ci check` directly, run it from the trusted policy checkout, with both Git revisions
 available. The [legacy Actions example](../examples/github-actions/gae-gate.yml) demonstrates a review-triggered

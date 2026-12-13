@@ -26,7 +26,9 @@ root logs, even when a legacy subdirectory contains a log with the same session 
    not allow fails the gate. This catches local policy or config that was weakened or bypassed.
 3. **Requires evidence when commits look agent-authored** (message matches `spec.ci.agentCommitPatterns`: `Co-Authored-By`
    trailers for Claude/Codex/Copilot/Cursor, a `GAE-Agent:` trailer, or "Generated with Claude Code").
-4. **Requires a non-author approval** if the evidence contains approval-class actions (e.g. a PR merge was requested).
+4. **Reports approval-class actions** (e.g. a PR merge was requested). The gate requires non-author approval by
+   default. Repositories can explicitly make these findings advisory for merge eligibility in the
+   [trusted gate configuration](pr-gate.md#gae-repository-exception).
 
 **Trust model.** Without a key the log is plain SHA-256: anyone who can write the file can rebuild the chain, so it only
 guards against accidents. `GAE_EVIDENCE_KEY` (HMAC) raises the bar but is only as secret as the key: an agent running as
@@ -88,7 +90,7 @@ records whether a person approved or declined a prompt (Codex `PermissionRequest
 puts an approval field in `PostToolUse`). "Approval-class, then never ran" is an *inference*: it may have been declined,
 blocked by the adapter (Codex cannot `ask` from `PreToolUse`), or abandoned. "Approval-class, then ran" cannot distinguish a
 human approval from an auto-approval. Do not treat either as proof of human review;
-the review that counts is still the non-author approving PR review that CI requires.
+the gate reports approval-class evidence according to the repository's trusted review setting.
 
 Calls are matched through `tool_use_id` (`PreToolUse` ↔ `PostToolUse`). **Unverified:** neither Codex's nor Claude Code's
 docs state that the id is identical across the two events (their examples show the same placeholder). If it is not, every
