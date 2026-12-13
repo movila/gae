@@ -36,15 +36,25 @@ the same user can read an env var or file the hook can. For real assurance use a
 
 ## Personal information in evidence
 
-A log holds each action as recorded, including command text and file paths. `gae evidence export` copies it unchanged,
-so it can carry home or temporary directory paths, user names, email addresses or anything else typed into a command.
-In a public repository, inspect exported files before committing them. Editing a log breaks its hash chain, so leave a
-file that holds such data uncommitted. Keyless signing also records the signer's identity, often an email address, in
-the public Sigstore transparency log.
+Raw logs in `.gae/` are private and stay local; publishing one is a separate, deliberate export. A log holds each
+action as recorded, including command text and file paths. `gae evidence export` copies it unchanged, so it can carry
+home or temporary directory paths, user names, email addresses or anything else typed into a command. Keyless signing
+also records the signer's identity, often an email address, in the public Sigstore transparency log.
 
-**Future Protect control (not implemented): evidence sanitization.** A repository would choose what to detect (paths,
-email addresses, machine identifiers, credential shapes) and whether to warn, block or replace. Replacement has to
-happen before an entry is hashed, so that the published chain still verifies.
+In a public repository, check each exported file before committing it, and read what it records:
+
+```bash
+python3 scripts/privacy_check.py gae-evidence/<session>.jsonl
+```
+
+The script ships with this repository, not with the `gae` binary. It matches known shapes only. Editing a log breaks its
+hash chain, so leave a file that holds such data uncommitted.
+
+**Future Control Catalog capability (Protect, not implemented): privacy-safe evidence export.** A repository would
+choose what to detect (paths, email addresses, machine identifiers, credential shapes) and whether to warn, block or
+replace. It must keep today's guarantees: the published file verifies as a hash chain, CI can re-evaluate every action,
+and an attestation covers the exact published bytes. So replacement has to happen before an entry is hashed, or produce
+a separately verifiable file that says it was derived; it never rewrites an exported or signed log.
 
 ## Attestations (Sigstore)
 
