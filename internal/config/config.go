@@ -18,6 +18,7 @@ type Config struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
+		Controls yaml.Node `yaml:"controls"` // Advisory declaration validated by gae doctor.
 		// Runtime attributes are established by the trusted runtime, never by the agent.
 		Runtime struct {
 			Environment string `yaml:"environment"`
