@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/movila/gae/internal/attest"
@@ -37,7 +36,7 @@ Usage:
   gae evidence export [--session ID] [--sign]
                                    copy verified session logs into the evidence dir; --sign attests them (Sigstore)
   gae evidence verify FILE...      verify hash chains (set GAE_EVIDENCE_KEY for signed logs)
-  gae doctor                       show workspace and repository readiness
+  gae doctor [--catalog]           show readiness or print the embedded catalog
 
 Flags (eval, hook):
   --policies DIR   use policy packs from DIR instead of the embedded ones
@@ -65,7 +64,7 @@ func main() {
 	case "evidence":
 		err = cmdEvidence(os.Args[2:])
 	case "doctor":
-		err = cmdDoctor()
+		err = cmdDoctor(os.Args[2:])
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 	default:
@@ -495,60 +494,4 @@ func cmdEvidence(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown evidence command %q", args[0])
-}
-
-func cmdDoctor() error {
-	ws, err := workspace.Resolve(".")
-	if err != nil {
-		return err
-	}
-	cfg, found, err := config.Load(ws.Root)
-	if err != nil {
-		return err
-	}
-	fmt.Println("Workspace:", ws.Root)
-	if ws.IsGit {
-		branch, head, err := ws.Head()
-		if err != nil {
-			return err
-		}
-		if branch != "" && slices.Contains(cfg.Spec.Policy.ProtectedBranches, branch) {
-			fmt.Printf("  warn  checked out on protected branch %q\n", branch)
-		}
-		if branch == "" {
-			branch = "(detached HEAD)"
-		}
-		if head == "" {
-			head = "(unborn branch)"
-		}
-		fmt.Println("Branch:", branch)
-		fmt.Println("HEAD:", head)
-	} else {
-		fmt.Println("Git: standalone mode")
-	}
-	taskID := os.Getenv("GAE_TASK_ID")
-	if taskID == "" {
-		taskID = "(unset)"
-	}
-	fmt.Println("Task:", taskID)
-
-	check := func(ok bool, okMsg, badMsg string) {
-		if ok {
-			fmt.Println("  ok  ", okMsg)
-		} else {
-			fmt.Println("  warn", badMsg)
-		}
-	}
-	exists := func(p string) bool {
-		_, err := os.Stat(filepath.Join(ws.Root, p))
-		return err == nil
-	}
-	check(found, "gae.yaml present", "gae.yaml missing (run gae init)")
-	check(exists(".claude/settings.json"), "Claude Code settings present", "Claude Code hook not configured (gae agent configure claude-code)")
-	check(exists(".codex/hooks.json"), "Codex hooks present (trust them via /hooks)", "Codex hook not configured (gae agent configure codex)")
-	check(exists("AGENTS.md") || exists("CLAUDE.md"), "agent instructions present", "AGENTS.md / CLAUDE.md missing")
-	check(exists("docs/adr") || exists("docs/architecture.md"), "architecture context present", "architecture decisions missing")
-	check(exists(".github/workflows"), "CI workflows present", "no CI workflows (hard control for delivery gates missing)")
-	check(!exists(".env"), "no .env in repository root", ".env present: agents are denied access, but keep secrets out of the workspace")
-	return nil
 }
