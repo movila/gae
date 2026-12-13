@@ -18,6 +18,7 @@ type Config struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
+		Controls yaml.Node `yaml:"controls"` // Advisory declaration validated by gae doctor.
 		// Runtime attributes are established by the trusted runtime, never by the agent.
 		Runtime struct {
 			Environment string `yaml:"environment"`
@@ -35,7 +36,9 @@ type Config struct {
 			// Commit-message regexes that mark a commit as agent-authored; such PRs must carry evidence.
 			AgentCommitPatterns []string `yaml:"agentCommitPatterns"`
 			EvidenceDir         string   `yaml:"evidenceDir"`
-			Attestation         struct {
+			// Keep approval findings visible without requiring a non-author reviewer.
+			AllowApprovalWithoutReview bool `yaml:"allowApprovalWithoutReview"`
+			Attestation                struct {
 				Required   bool   `yaml:"required"`
 				Mode       string `yaml:"mode"` // keyless (default) or key
 				Identities []struct {

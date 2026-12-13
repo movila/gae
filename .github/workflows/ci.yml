@@ -23,3 +23,10 @@ jobs:
       - run: opa test policies
       - run: opa fmt --fail policies
       - run: scripts/install_test.sh
+      - name: Check Control Catalog acceptance
+        run: |
+          bin="$RUNNER_TEMP/gae"
+          go build -o "$bin" ./cmd/gae
+          "$bin" doctor --catalog > "$RUNNER_TEMP/gae-catalog.json"
+          digest=$(sha256sum "$RUNNER_TEMP/gae-catalog.json" | cut -d ' ' -f 1)
+          python3 scripts/controls_acceptance.py "$bin" "sha256:$digest"
