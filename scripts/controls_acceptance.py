@@ -2,6 +2,8 @@
 """Exercise the proposed GAE catalog through gae doctor in disposable Git worktrees."""
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -39,6 +41,56 @@ def adopted(digest, *, control="GAE-ARC-001", version="1.0.0", mode="warn", limi
 def check_case(results, name, passed):
     results.append(passed)
     print(f"{'PASS' if passed else 'FAIL'} {name}")
+
+
+def check_advisory_isolation(binary, root, config, digest, results):
+    subprocess.run(
+        ["git", "-c", "user.name=Catalog Fixture", "-c", "user.email=fixture@example.invalid",
+         "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Add catalog fixtures"],
+        cwd=root, check=True,
+    )
+    hook_input = json.dumps({
+        "session_id": "catalog-fixture", "cwd": str(root), "tool_name": "Bash",
+        "tool_input": {"command": "go test ./..."},
+    })
+    commands = [
+        (["hook", "claude-code"], hook_input),
+        (["hook", "codex"], hook_input),
+        (["ci", "check", "--base", "HEAD", "--json"], None),
+    ]
+
+    def run(command, payload):
+        result = subprocess.run([binary, *command], cwd=root, input=payload,
+                                text=True, capture_output=True, check=False)
+        return result.returncode, result.stdout, result.stderr
+
+    config.write_text("spec:\n  policy:\n    requireTaskId: false\n", encoding="utf-8")
+    legacy = [run(command, payload) for command, payload in commands]
+    for label, declaration in {
+        "stale digest": adopted("sha256:" + "0" * 64),
+        "empty controls": "spec:\n  controls:\n",
+        "empty adopted": adopted(digest).split("    adopted:")[0] + "    adopted:\n",
+        "empty parameters": adopted(digest).replace("          maxFileLines: 12\n", ""),
+    }.items():
+        config.write_text(declaration, encoding="utf-8")
+        diagnostic = doctor(binary, root)
+        check_case(results, f"{label} fails doctor without changing either hook or CI",
+                   diagnostic.returncode != 0 and "spec.controls" in diagnostic.stderr
+                   and [run(command, payload) for command, payload in commands] == legacy
+                   and all(code == 0 and stdout and not stderr for code, stdout, stderr in legacy)
+                   and "allow" in legacy[0][1] and "allow" in legacy[1][1]
+                   and json.loads(legacy[2][1])["pass"])
+
+    config.write_text(adopted("sha256:" + "0" * 64), encoding="utf-8")
+    catalog = subprocess.run([binary, "doctor", "--catalog"], cwd=root, capture_output=True, check=False)
+    check_case(results, "a stale pin still allows export of the exact catalog bytes",
+               catalog.returncode == 0 and "sha256:" + hashlib.sha256(catalog.stdout).hexdigest() == digest)
+
+    config.write_text("spec:\n  policy:\n    protectedBranches: 42\n", encoding="utf-8")
+    claude, codex, ci = [run(command, payload) for command, payload in commands]
+    check_case(results, "both hooks and CI still fail closed on malformed policy settings",
+               all("deny" in stdout and "failed closed" in stdout for _, stdout, _ in [claude, codex])
+               and ci[0] != 0 and "cannot unmarshal" in ci[2])
 
 
 def main():
@@ -94,6 +146,18 @@ def main():
         check_case(results, "doctor reports the resolved catalog digest",
                    normal.returncode == 0 and digest in normal.stdout)
 
+        if not args.baseline:
+            check_case(results, "a complete scan with warnings verifies warning behavior",
+                       "assessment  complete" in normal.stdout
+                       and "verified  advisory warnings" in normal.stdout)
+            config.write_text(adopted(digest, limit=300), encoding="utf-8")
+            clean = doctor(binary, root)
+            check_case(results, "a clean complete scan leaves warning behavior unverified",
+                       clean.returncode == 0 and "assessment  complete" in clean.stdout
+                       and "no files exceeded" in clean.stdout
+                       and "unverified  warning behavior was not exercised" in clean.stdout)
+            check_advisory_isolation(binary, root, config, digest, results)
+
         stub_digest = "sha256:" + ("a" if digest[-1] != "a" else "b") * 64
         invalid = {
             "wrong catalog digest": adopted(stub_digest),
@@ -120,6 +184,9 @@ def main():
         output = (unreadable.stdout + unreadable.stderr).lower()
         check_case(results, "missing tracked source produces a scoped unverified result",
                    "above.go" in output and "unverified" in output)
+        if not args.baseline:
+            check_case(results, "missing tracked source makes the assessment incomplete",
+                       unreadable.returncode == 0 and "assessment  incomplete" in output)
 
     count = sum(results)
     print(f"{count}/{len(results)} acceptance cases passed")

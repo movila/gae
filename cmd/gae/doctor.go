@@ -37,6 +37,10 @@ func cmdDoctor(args []string) error {
 	if err != nil {
 		return err
 	}
+	adoption, err := controls.ParseAdoption(cfg.Spec.Controls)
+	if err != nil {
+		return fmt.Errorf("spec.controls: %w", err)
+	}
 	fmt.Println("Workspace:", ws.Root)
 	if ws.IsGit {
 		branch, head, err := ws.Head()
@@ -81,8 +85,8 @@ func cmdDoctor(args []string) error {
 	check(exists("docs/adr") || exists("docs/architecture.md"), "architecture context present", "architecture decisions missing")
 	check(exists(".github/workflows"), "CI workflows present", "no CI workflows (hard control for delivery gates missing)")
 	check(!exists(".env"), "no .env in repository root", ".env present: agents are denied access, but keep secrets out of the workspace")
-	if cfg.Controls != nil {
-		reportControls(ws, cfg.Controls)
+	if adoption != nil {
+		reportControls(ws, adoption)
 	}
 	return nil
 }
@@ -94,7 +98,8 @@ func reportControls(ws workspace.Workspace, adoption *controls.Adoption) {
 	}
 	fmt.Printf("%s declared (warn)\n", controls.ModularityID)
 	if !ws.IsGit {
-		fmt.Println("  unverified  no Git worktree for tracked source")
+		fmt.Println("  assessment  unavailable (no Git worktree for tracked source)")
+		fmt.Println("  unverified  warning behavior was not assessed")
 		return
 	}
 	modularity := adoption.Modularity
@@ -103,14 +108,19 @@ func reportControls(ws workspace.Workspace, adoption *controls.Adoption) {
 	for _, warning := range report.Warnings {
 		fmt.Printf("  warn  %q has %d lines (threshold %d)\n", warning.Path, warning.Lines, modularity.MaxFileLines)
 	}
-	for _, problem := range report.Problems {
-		fmt.Printf("  unverified  %v\n", problem)
-	}
-	if len(report.Problems) == 0 {
-		if len(report.Warnings) == 0 {
-			fmt.Println("  unverified  no threshold crossing observed")
-		} else {
-			fmt.Println("  verified  advisory warnings reported for the current worktree")
+	if len(report.Problems) > 0 {
+		fmt.Println("  assessment  incomplete")
+		for _, problem := range report.Problems {
+			fmt.Printf("    %v\n", problem)
 		}
+		fmt.Println("  unverified  warning behavior has incomplete assessment coverage")
+		return
 	}
+	if len(report.Warnings) == 0 {
+		fmt.Println("  assessment  complete (no files exceeded the threshold)")
+		fmt.Println("  unverified  warning behavior was not exercised")
+		return
+	}
+	fmt.Println("  assessment  complete")
+	fmt.Println("  verified  advisory warnings reported for the current worktree")
 }
