@@ -3,21 +3,25 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/movila/gae/internal/controls"
 	"gopkg.in/yaml.v3"
 )
 
 const FileName = "gae.yaml"
 
 type Config struct {
-	APIVersion string `yaml:"apiVersion"`
-	Kind       string `yaml:"kind"`
+	Controls   *controls.Adoption `yaml:"-"`
+	APIVersion string             `yaml:"apiVersion"`
+	Kind       string             `yaml:"kind"`
 	Metadata   struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
+		Controls yaml.Node `yaml:"controls"`
 		// Runtime attributes are established by the trusted runtime, never by the agent.
 		Runtime struct {
 			Environment string `yaml:"environment"`
@@ -79,6 +83,10 @@ func Load(dir string) (c *Config, found bool, err error) {
 	}
 	if err := yaml.Unmarshal(b, c); err != nil {
 		return nil, true, err
+	}
+	c.Controls, err = controls.ParseAdoption(c.Spec.Controls)
+	if err != nil {
+		return nil, true, fmt.Errorf("spec.controls: %w", err)
 	}
 	if c.Spec.Runtime.Environment == "" {
 		c.Spec.Runtime.Environment = "development"

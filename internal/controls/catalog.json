@@ -1,0 +1,139 @@
+{
+  "version": "0.1.0",
+  "controls": [
+    {
+      "id": "GAE-ACC-001",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Deny intercepted sensitive-path access",
+      "rationale": "ADR 0003",
+      "applicability": "Supported agent tool calls",
+      "supportedModes": [],
+      "implementation": "Rego and agent hooks",
+      "verification": "Observe a denial on the installed hook",
+      "operatingCost": "Policy evaluation per call",
+      "limitations": "Best-effort shell classification",
+      "failureBehavior": "Deny the classified action"
+    },
+    {
+      "id": "GAE-ACC-002",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Protect governance files",
+      "rationale": "ADR 0003",
+      "applicability": "Intercepted writes and protected PRs",
+      "supportedModes": [],
+      "implementation": "Agent hooks and the PR gate",
+      "verification": "Observe interception and the required CI review",
+      "operatingCost": "Human review of sensitive changes",
+      "limitations": "Local hooks share the agent trust boundary",
+      "failureBehavior": "Deny at the hook or require review in CI"
+    },
+    {
+      "id": "GAE-DEL-001",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Restrict Git operations on protected branches",
+      "rationale": "ADR 0003",
+      "applicability": "Intercepted Git operations",
+      "supportedModes": [],
+      "implementation": "Rego and agent hooks",
+      "verification": "Observe a denial or escalation for the configured branch",
+      "operatingCost": "Policy evaluation per call",
+      "limitations": "Scope is intercepted operations",
+      "failureBehavior": "Deny direct or force pushes and escalate merges"
+    },
+    {
+      "id": "GAE-DEL-002",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Reject policy violations before merging",
+      "rationale": "Protected PR gate documentation",
+      "applicability": "PRs evaluated by the protected workflow",
+      "supportedModes": [],
+      "implementation": "Required GitHub status and GAE gate",
+      "verification": "Confirm the expected App is required and the gate rejects a sample",
+      "operatingCost": "CI run and occasional review",
+      "limitations": "Commit status is scoped to the evaluated revision",
+      "failureBehavior": "Fail denied changes and hold approval-class work"
+    },
+    {
+      "id": "GAE-EVD-001",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Verify and replay submitted evidence",
+      "rationale": "ADR 0005",
+      "applicability": "Changed evidence logs in the candidate commit",
+      "supportedModes": [],
+      "implementation": "Evidence verification and CI",
+      "verification": "Check a valid and invalid chain at the gate",
+      "operatingCost": "Hash and policy replay per submitted entry",
+      "limitations": "Verification covers submitted logs",
+      "failureBehavior": "Fail when required evidence is missing or invalid"
+    },
+    {
+      "id": "GAE-EVD-002",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Verify required evidence attestations",
+      "rationale": "ADR 0005",
+      "applicability": "Repositories requiring attestations",
+      "supportedModes": [],
+      "implementation": "Cosign and CI",
+      "verification": "Verify expected signer and reject an untrusted signer",
+      "operatingCost": "Sign once and verify bundles in CI",
+      "limitations": "Attestations bind submitted bytes",
+      "failureBehavior": "Fail missing or untrusted bundles"
+    },
+    {
+      "id": "GAE-REL-001",
+      "version": "1.0.0",
+      "purposes": [
+        "Protect"
+      ],
+      "objective": "Verify a released binary before use",
+      "rationale": "ADR 0007",
+      "applicability": "Workflows installing released GAE binaries",
+      "supportedModes": [],
+      "implementation": "Pinned installer",
+      "verification": "Check valid and invalid checksum and provenance cases",
+      "operatingCost": "Download, hash, and provenance verification",
+      "limitations": "Applies to released artifacts",
+      "failureBehavior": "Abort installation on verification failure"
+    },
+    {
+      "id": "GAE-ARC-001",
+      "version": "1.0.0",
+      "purposes": [
+        "Guide",
+        "Optimize"
+      ],
+      "objective": "Keep context for a change bounded",
+      "rationale": "ADR 0009",
+      "applicability": "Tracked non-generated Go source in the current worktree",
+      "supportedModes": [
+        "warn"
+      ],
+      "implementation": "gae doctor line count",
+      "verification": "Observe a warning above the configured threshold with a successful doctor exit",
+      "operatingCost": "Read tracked source in the opted-in checkout",
+      "limitations": "Line count is a prompt for review. Efficiency outcomes need measurement.",
+      "failureBehavior": "Warn above the threshold. Report incomplete scans as unverified.",
+      "parameters": {
+        "maxFileLines": 300
+      }
+    }
+  ]
+}

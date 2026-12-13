@@ -91,26 +91,25 @@ Exercise below, at, and above the limit, exclusions, subdirectory invocation, an
 Threshold warnings keep a successful exit status. If a required file cannot be read, report the affected path and
 leave the scan unverified. Invalid declarations fail with a diagnostic.
 
+The first implementation accepts only `GAE-ARC-001` in `warn` mode. Its default threshold is 300 physical
+lines. The seven protection definitions are catalog references. Their mechanisms continue to operate through
+the existing settings and policies.
+
 ### Acceptance checks
 
 The [acceptance script](../../scripts/controls_acceptance.py) exercises `gae doctor` in a disposable Git checkout.
 Build the CLI from the revision under review and run the script from the repository root with Python 3.8 or newer.
-Use `--baseline` with the current CLI to confirm the legacy behavior and record the proposed cases it still fails.
+Use `gae doctor --catalog` to inspect the definitions and obtain the exact bytes to pin.
 
 ```sh
 go build -o bin/gae ./cmd/gae
-python3 scripts/controls_acceptance.py --baseline bin/gae
+bin/gae doctor --catalog > bin/control-catalog.json
+digest=$(shasum -a 256 bin/control-catalog.json | cut -d ' ' -f 1)
+python3 scripts/controls_acceptance.py bin/gae "sha256:$digest"
 ```
 
-For the implementation PR, run the same cases with the digest of the catalog shipped by that build.
-
-```sh
-python3 scripts/controls_acceptance.py bin/gae "$GAE_CATALOG_DIGEST"
-```
-
-Set `GAE_CATALOG_DIGEST` to the shipped `sha256:…` digest. This run must pass every case. The script is run
-explicitly during the design review. Add it to CI when the catalog is implemented and CI can obtain the digest
-from the build.
+CI runs the same cases against the digest of the catalog it builds. Use `--baseline` only with a CLI built
+before catalog support to reproduce the original behavior.
 
 File length is a cue to examine context locality. A split can increase the number of files or dependencies a change
 requires. For one representative change, record a baseline with the warning disabled, then repeat with it enabled
