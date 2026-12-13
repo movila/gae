@@ -286,6 +286,7 @@ func classifySegment(seg string) Body {
 		}
 	}
 	paths = append(args, hiddenPaths(pathToks)...)
+	paths = append(paths, transferTargets(toks)...)
 	// `git -C dir`, `make -C dir` and the like resolve the other arguments inside dir.
 	for i := 0; i+1 < len(toks); i++ {
 		if toks[i] == "-C" {

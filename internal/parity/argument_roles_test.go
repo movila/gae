@@ -19,7 +19,7 @@ func TestShellArgumentRoles(t *testing.T) {
 	for _, tc := range []struct{ name, command string }{
 		{"literal commit message", "git commit -m \"example=gae.yaml\""},
 		{"dry-run feature ref", "git push --dry-run origin refs/heads/docs/keyboard.key"},
-		{"recursive copy for backup", "cp -R .claude /tmp/gae-review-backup"},
+		{"recursive backup of ordinary source", "cp -R docs /tmp/gae-review-backup"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := call("Bash", map[string]any{"command": tc.command})
