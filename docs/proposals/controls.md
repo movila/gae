@@ -139,12 +139,14 @@ Running the hooks on this repository showed that the Claude desktop task-list to
 for approval on every call. These are design findings; none of them is implemented.
 
 - **Classify equivalent operations alike.** `TodoWrite` and `update_plan` already become `agent.internal`; the desktop
-  task list does the same job and becomes `mcp.call`. A tool may join that list when its effect has been checked to be
-  limited to the agent's own planning state, with no file, network or permission effect. Match the exact full tool name,
-  never a server or a prefix.
-- **A server name is not an identity.** Approving an MCP server approves every tool it has now or gains later, and
-  anything configured under the same name. There is no tool-level approval, and `.mcp.json` is not a protected file.
-  Exact-name classification narrows the first risk but does not authenticate the server.
+  task list does the same job and becomes `mcp.call`. A tool may join that list when its documented effect is limited to
+  the agent's own planning state, with no file, network or permission effect. Match the exact full tool name, never a
+  server or a prefix.
+- **Trust assumption.** Exact-name classification trusts that the name `mcp__ccd_turn__update_plan` is served by the
+  desktop app. GAE cannot verify where a tool comes from, and `.mcp.json` is not a protected file, so another server
+  configured under that name would be trusted too. This stays an assumption until provenance can be verified.
+- **Approving a server is broader.** It approves every tool the server has now or gains later. There is no tool-level
+  approval today.
 - **A local, uncommitted config change is a temporary workaround.** Adding a server to `approvedMcpServers` in one
   checkout is not reviewed, does not reach CI, and can be lost or committed by accident. Remove it once the exact-name
   classification is on `main`.
@@ -153,9 +155,13 @@ for approval on every call. These are design findings; none of them is implement
 
 A solo maintainer cannot currently deliver approval-class changes, including any change to `gae.yaml`, because the gate
 requires a reviewer other than the PR author. Resolve this before the changes above, so that they go through the
-intended process. The design is discussed in the
-[solo maintainer authorization proposal](https://github.com/movila/gae/pull/20). Its first delivery will itself need
-one explicitly approved bootstrap exception.
+intended process. The protected gate stays as it is.
+
+The direction is to pilot separate GitHub identities with native forks and reviews: agents open pull requests under
+their own identity and the maintainer reviews them. Custom signed authorization
+([#20](https://github.com/movila/gae/pull/20)) is a deferred alternative. The pilot separates nothing if an agent
+session can use the maintainer's credentials, so that is its first thing to verify. Whether the gate handles a pull
+request from a fork is also untested.
 
 ## Implementation sequence
 
