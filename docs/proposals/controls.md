@@ -83,6 +83,20 @@ For example, a future Explain Before Execute control could combine guidance on w
 separate check for an explanation and approval tied to the proposed change. Assessing the explanation's accuracy
 requires separate evidence.
 
+### Strict configuration validation
+
+An ignored setting looks like a control and does nothing. Today unknown keys in `gae.yaml` are silently accepted, so a
+misspelled or invented key (for example a tool-level MCP list) changes no decision and raises no error. The strict
+parsing described above covers the controls section; the same is required of the whole file. Acceptance criteria:
+
+- `gae doctor` exits with a failure and names the path of any unknown or duplicate key, at any depth.
+- A value of the wrong type, or an unsupported enum value, fails the same way.
+- A file that uses only supported keys, including one with no controls section, passes unchanged.
+- Each case has a test, including a misspelled key next to a correct one.
+
+To decide before implementing: whether the hook should also refuse an invalid file. Failing closed matches GAE's design
+rules, but one typo would then block every tool call. This is follow-up work, not part of the warning pilot.
+
 ## Context-Bounded Modularity pilot
 
 Start with a configurable physical-line threshold for tracked Go source in the current worktree. Exclude `_test.go`
@@ -118,6 +132,30 @@ from the same starting revision and under the same task, agent settings and veri
 and changed, retries, elapsed time to passing verification, and whether the change passed independent review. Record
 tokens only where the agent exposes reliable usage. Report unavailable measurements explicitly. Treat the pilot as
 exploratory and require comparable repeated runs before claiming an efficiency or productivity improvement.
+
+## Findings from dogfooding
+
+Running the hooks on this repository showed that the Claude desktop task-list tool (`mcp__ccd_turn__update_plan`) asks
+for approval on every call. These are design findings; none of them is implemented.
+
+- **Classify equivalent operations alike.** `TodoWrite` and `update_plan` already become `agent.internal`; the desktop
+  task list does the same job and becomes `mcp.call`. A tool may join that list when its effect has been checked to be
+  limited to the agent's own planning state, with no file, network or permission effect. Match the exact full tool name,
+  never a server or a prefix.
+- **A server name is not an identity.** Approving an MCP server approves every tool it has now or gains later, and
+  anything configured under the same name. There is no tool-level approval, and `.mcp.json` is not a protected file.
+  Exact-name classification narrows the first risk but does not authenticate the server.
+- **A local, uncommitted config change is a temporary workaround.** Adding a server to `approvedMcpServers` in one
+  checkout is not reviewed, does not reach CI, and can be lost or committed by accident. Remove it once the exact-name
+  classification is on `main`.
+
+### Delivery comes first
+
+A solo maintainer cannot currently deliver approval-class changes, including any change to `gae.yaml`, because the gate
+requires a reviewer other than the PR author. Resolve this before the changes above, so that they go through the
+intended process. The design is discussed in the
+[solo maintainer authorization proposal](https://github.com/movila/gae/pull/20). Its first delivery will itself need
+one explicitly approved bootstrap exception.
 
 ## Implementation sequence
 
