@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"path"
 	"regexp"
 	"strings"
 
@@ -177,16 +178,84 @@ var (
 	testRe   = regexp.MustCompile(`^(npm|pnpm|yarn)\s+(run\s+)?test\b|^go\s+test\b|^pytest\b|^cargo\s+test\b|^make\s+test\b|^opa\s+test\b`)
 	infraRe  = regexp.MustCompile(`^(terraform|tofu)\s+(apply|destroy)\b|^pulumi\s+(up|destroy)\b|^cdk\s+(deploy|destroy)\b|^kubectl\s+(apply|delete)\b|^helm\s+(install|upgrade|uninstall)\b`)
 	awsReadV = regexp.MustCompile(`^(describe|list|get|head|search)`)
+	// These whole-segment forms have only literal Git metadata after their fixed arguments.
+	// Other forms keep the conservative path scan, including commands with redirections.
+	gitMessageOnly = regexp.MustCompile(`^git[ \t]+commit[ \t]+(-m|--message)[ \t]+("[^"\\$\x60]*"|'[^']*')$`)
+	gitSingleRef   = regexp.MustCompile(`^git[ \t]+push[ \t]+(--dry-run[ \t]+)?[A-Za-z0-9_][A-Za-z0-9_.-]*[ \t]+\+?([A-Za-z0-9_./-]+:)?[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
 )
+
+// gitCommand rewrites a git invocation to "git <subcommand> ...": it drops a leading path, wrappers
+// such as "command", and git's global options. Anything else is returned unchanged.
+func gitCommand(toks []string) []string {
+	i := 0
+	for i < len(toks) && (toks[i] == "command" || toks[i] == "env" || toks[i] == "nohup" || toks[i] == "time" || envRe.MatchString(toks[i])) {
+		i++
+	}
+	if i == len(toks) || path.Base(strings.Trim(toks[i], `({"'\`)) != "git" {
+		return toks
+	}
+	for i++; i < len(toks) && strings.HasPrefix(toks[i], "-"); i++ {
+		switch toks[i] {
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env":
+			i++ // the option's value is the next word
+		}
+	}
+	return append([]string{"git"}, toks[min(i, len(toks)):]...)
+}
+
+// hiddenPaths finds path-like pieces written inside a token: attached redirections (`>file`),
+// substitutions (`$(rm file)`), key=value forms (`of=file`, `--output=file`) and values attached to
+// a short option (`-ofile`).
+func hiddenPaths(toks []string) []string {
+	var out []string
+	for i, t := range toks {
+		pieces := strings.FieldsFunc(t, func(r rune) bool { return strings.ContainsRune("<>=()$`&|{};", r) })
+		if i > 0 && len(t) > 2 && t[0] == '-' && t[1] != '-' {
+			pieces = append(pieces, t[2:])
+		}
+		for _, p := range pieces {
+			p = strings.Trim(p, `"'`)
+			if p == "" || strings.HasPrefix(p, "-") {
+				continue
+			}
+			// The shell joins split quoting (ga""e) and drops escapes; a path may also be spelled
+			// with redundant separators. An unchanged token is already in the arguments.
+			joined := strings.NewReplacer(`"`, "", `'`, "", `\`, "").Replace(p)
+			for _, v := range []string{p, joined, path.Clean(joined)} {
+				if v != "" && v != "." && v != t {
+					out = append(out, v)
+				}
+			}
+		}
+	}
+	return out
+}
 
 // ClassifyShell splits a shell line and classifies each segment. This is a best-effort
 // SOFT control: it cannot see through scripts or interpreters. Hard controls (IAM,
 // sandbox, protected branches) must back every policy that matters.
 func ClassifyShell(line string) []Body {
 	var out []Body
+	dir := "" // where an earlier `cd` in this line left the shell
 	for _, seg := range splitRe.Split(strings.TrimSpace(line), -1) {
-		if seg = strings.TrimSpace(seg); seg != "" {
-			out = append(out, classifySegment(seg))
+		if seg = strings.TrimSpace(seg); seg == "" {
+			continue
+		}
+		b := classifySegment(seg)
+		if dir != "" {
+			for _, p := range b.Paths {
+				if !path.IsAbs(p) {
+					b.Paths = append(b.Paths, path.Join(dir, p))
+				}
+			}
+		}
+		out = append(out, b)
+		if f := strings.Fields(strings.TrimLeft(seg, "({ ")); len(f) > 1 && (f[0] == "cd" || f[0] == "pushd") {
+			if target := strings.Trim(f[1], `"')}`); path.IsAbs(target) {
+				dir = target
+			} else {
+				dir = path.Join(dir, target)
+			}
 		}
 	}
 	if len(out) == 0 {
@@ -200,15 +269,35 @@ func classifySegment(seg string) Body {
 	for len(toks) > 0 && (envRe.MatchString(toks[0]) || toks[0] == "sudo") {
 		toks = toks[1:]
 	}
-	cmd := strings.Join(toks, " ")
+	// Git is matched on its subcommand, however it was invoked. Paths still come from toks as written.
+	words := gitCommand(toks)
+	cmd := strings.Join(words, " ")
+	pathToks := toks
+	if gitMessageOnly.MatchString(seg) {
+		pathToks = toks[:3]
+	} else if gitSingleRef.MatchString(seg) {
+		pathToks = toks[:len(toks)-1]
+	}
 	var args, paths []string
-	for _, t := range toks[min(1, len(toks)):] {
+	for _, t := range pathToks[min(1, len(pathToks)):] {
 		t = strings.Trim(t, `"'`)
 		if t != "" && !strings.HasPrefix(t, "-") {
 			args = append(args, t)
 		}
 	}
-	paths = args
+	paths = append(args, hiddenPaths(pathToks)...)
+	paths = append(paths, transferTargets(toks)...)
+	// `git -C dir`, `make -C dir` and the like resolve the other arguments inside dir.
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i] == "-C" {
+			dir := strings.Trim(toks[i+1], `"'`)
+			for _, p := range paths {
+				if !path.IsAbs(p) {
+					paths = append(paths, path.Join(dir, p))
+				}
+			}
+		}
+	}
 	base := Body{Type: "shell.execute", Command: seg, Paths: paths}
 
 	switch {
@@ -217,7 +306,7 @@ func classifySegment(seg string) Body {
 	case isSigning(toks):
 		return Body{Type: "evidence.sign", Command: seg, Paths: paths}
 	case strings.HasPrefix(cmd, "git push"):
-		return gitPush(toks, seg, paths)
+		return gitPush(words, seg, paths)
 	case strings.HasPrefix(cmd, "git commit"):
 		base.Type = "git.commit"
 	case strings.HasPrefix(cmd, "gh pr create"):
@@ -238,7 +327,8 @@ func classifySegment(seg string) Body {
 }
 
 func gitPush(toks []string, seg string, paths []string) Body {
-	b := Body{Type: "git.push", Command: seg, Paths: nil}
+	// A push line can still redirect into a file, so path rules see its paths too.
+	b := Body{Type: "git.push", Command: seg, Paths: paths}
 	var pos []string
 	for _, t := range toks[2:] {
 		switch {
