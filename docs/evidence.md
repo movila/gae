@@ -34,6 +34,18 @@ root logs, even when a legacy subdirectory contains a log with the same session 
 guards against accidents. `GAE_EVIDENCE_KEY` (HMAC) raises the bar but is only as secret as the key: an agent running as
 the same user can read an env var or file the hook can. For real assurance use attestations.
 
+## Personal information in evidence
+
+A log holds each action as recorded, including command text and file paths. `gae evidence export` copies it unchanged,
+so it can carry home or temporary directory paths, user names, email addresses or anything else typed into a command.
+In a public repository, inspect exported files before committing them. Editing a log breaks its hash chain, so leave a
+file that holds such data uncommitted. Keyless signing also records the signer's identity, often an email address, in
+the public Sigstore transparency log.
+
+**Future Protect control (not implemented): evidence sanitization.** A repository would choose what to detect (paths,
+email addresses, machine identifiers, credential shapes) and whether to warn, block or replace. Replacement has to
+happen before an entry is hashed, so that the published chain still verifies.
+
 ## Attestations (Sigstore)
 
 A person signs the exported evidence; CI verifies **who** signed it. The signed object is the file's exact bytes, so editing
