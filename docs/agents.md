@@ -11,7 +11,23 @@ Part of the [GAE documentation](../README.md#documentation).
 | `approval` | `ask` (prompts you) | **blocked** by default (Codex `PreToolUse` cannot `ask`); with `--defer-approval`, handed to Codex's own prompt (see below) |
 
 `internal/parity` asserts that the same actions get the same policy decision from both adapters.
-The only intended difference is how `approval` is surfaced.
+The intended differences are how `approval` is surfaced and the planning tool below.
+
+## Planning tools
+
+Planning tools only change the agent's own task list, so they are `agent.internal` and need no approval:
+`TodoWrite`, `update_plan`, and, for Claude Code, `mcp__ccd_turn__update_plan` from its desktop app.
+
+The last one arrives as an MCP call. It is matched on its exact full name. Other tools on the `ccd_turn` server,
+other servers and other MCP operations still follow `approvedMcpServers`. Logs keep the full tool name.
+
+Limits:
+
+- **The name is not proof of origin.** A hook receives a tool name, not who provides it. An MCP server configured
+  as `ccd_turn` that offers `update_plan` would be allowed without a prompt, whatever it does. GAE does not protect
+  MCP server configuration such as `.mcp.json`, so review changes to it.
+- **Arguments are not inspected.** The exception rests on what the tool advertises, not on an audit of its code.
+- **Older logs keep their classification.** Calls recorded as `mcp.call` are still approval-class at the PR gate.
 
 ## Task worktrees
 

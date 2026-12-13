@@ -105,6 +105,11 @@ var internalTools = map[string]string{
 	"WebSearch": "web.fetch", "WebFetch": "web.fetch",
 }
 
+// MCP tools of Claude Code's desktop app that only manage the agent's own state, matched on the
+// exact tool name so the rest of their server still needs approval. The name is all a hook sees:
+// see "Planning tools" in docs/agents.md before adding one.
+var claudeCodeInternalTools = map[string]bool{"mcp__ccd_turn__update_plan": true}
+
 // ClaudeCode converts one tool call into one or more canonical actions
 // (a shell line such as "a && b" yields one action per segment).
 func ClaudeCode(in HookInput, rt Runtime) []Action {
@@ -137,6 +142,9 @@ func convert(agent string, in HookInput, rt Runtime) []Action {
 	}
 	if t, ok := internalTools[in.ToolName]; ok {
 		return []Action{wrap(Body{Type: t, Tool: in.ToolName})}
+	}
+	if agent == "claude-code" && claudeCodeInternalTools[in.ToolName] {
+		return []Action{wrap(Body{Type: "agent.internal", Tool: in.ToolName})}
 	}
 	if strings.HasPrefix(in.ToolName, "mcp__") {
 		parts := strings.SplitN(strings.TrimPrefix(in.ToolName, "mcp__"), "__", 2)
