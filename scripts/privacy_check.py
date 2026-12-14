@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Check what is about to be published for personal information.
 
-  scripts/privacy_check.py              commits and added lines since origin/main, plus staged changes
+  scripts/privacy_check.py              every commit since origin/main (message, addresses, file names and added
+                                        lines, even if a later commit removes them), plus staged changes
   scripts/privacy_check.py FILE...      whole files, such as an exported evidence log or a PR description
 
-It reports where something was found, never the value. Exit 0: nothing found. 1: found. 2: could not check.
-It matches known shapes only. A person still has to read session content before it is published.
+It reports where something was found, never the value: a flagged file name is replaced by a number.
+Exit 0: nothing found. 1: found. 2: could not check.
+It matches known shapes in text only, not inside binary files. A person still has to read session content before
+it is published.
 """
 
 import argparse
@@ -20,7 +23,11 @@ PATTERNS = {
         r"/Users/(?!Shared\b)[A-Za-z0-9._-]+|/home/(?!runner\b)[a-z_][a-z0-9._-]*"
         r"|[A-Za-z]:\\{1,2}Users\\{1,2}[A-Za-z0-9._-]+|-Users-[A-Za-z0-9]+-"
     ),
-    "temporary directory path": re.compile(r"/var/folders/[A-Za-z0-9_+]{2}/|/private/tmp/[A-Za-z0-9._-]+"),
+    # The lookbehind leaves relative paths such as build/tmp/ alone.
+    "temporary directory path": re.compile(
+        r"/var/folders/[A-Za-z0-9_+]{2}/|/private/tmp/[A-Za-z0-9._-]+"
+        r"|(?<![A-Za-z0-9._}-])/(?:var/)?tmp/[A-Za-z0-9._-]+"
+    ),
     "credential": re.compile(
         r"ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}"
         r"|sk-(?:ant-)?[A-Za-z0-9_-]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
@@ -67,29 +74,55 @@ def scan_text(label, text):
     return [f"{label}:{n}: {kind}" for n, line in enumerate(text.splitlines(), 1) for kind in scan_line(line)]
 
 
+class Names:
+    """Report labels for file names. A name that is itself sensitive is never printed."""
+
+    def __init__(self):
+        self.hidden = {}
+
+    def label(self, path):
+        if not scan_line(path):
+            return path
+        return f"<flagged file name {self.hidden.setdefault(path, len(self.hidden) + 1)}>"
+
+    def findings(self, prefix, path):
+        return [f"{prefix}{self.label(path)}: file name: {kind}" for kind in scan_line(path)]
+
+
 def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    command = ["git", "-c", "core.quotePath=false", *args]
+    return subprocess.run(command, capture_output=True, check=True).stdout.decode("utf-8", "replace")
 
 
-def scan_diff(diff):
+def scan_diff(diff, names, prefix):
     findings, path, number = [], "", 0
     in_hunk = False
     for line in diff.split("\n"):
         if line.startswith("diff --git "):
             in_hunk = False
         elif not in_hunk and line.startswith("+++ "):
-            path = line[4:].removeprefix("b/")
+            path = line[4:].removesuffix("\t").removeprefix("b/")
         elif line.startswith("@@"):
             number = int(re.search(r"\+(\d+)", line).group(1))
             in_hunk = True
         elif in_hunk and line.startswith("+"):
-            findings += [f"{path}:{number}: {kind}" for kind in scan_line(line[1:])]
+            findings += [f"{prefix}{names.label(path)}:{number}: {kind}" for kind in scan_line(line[1:])]
             number += 1
     return findings
 
 
-def scan_branch(base):
+def scan_change(command, names, prefix):
+    """Added lines and file names of one change. Names are read separately: an empty file has no diff lines."""
+    patch = ["-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
     findings = []
+    for path in git(*command, "--name-only", "-z", "--diff-filter=d").split("\0"):
+        if path.strip("\n"):
+            findings += names.findings(prefix, path.strip("\n"))
+    return findings + scan_diff(git(*command, *patch), names, prefix)
+
+
+def scan_branch(base):
+    findings, names = [], Names()
     log = git("log", "--format=%h%x00%ae%x00%ce%x00%B%x01", f"{base}..HEAD")
     for record in log.split("\x01"):
         if not record.strip():
@@ -100,9 +133,24 @@ def scan_branch(base):
             if not published_address(address, domain):
                 findings.append(f"commit {commit}: {role} email address")
         findings += scan_text(f"commit {commit} message", message)
-    diff = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-    findings += scan_diff(git(*diff, f"{base}...HEAD"))
-    findings += scan_diff(git(*diff, "--cached"))
+        # Each commit is published, not only the net change. For a merge, "remerge" shows just what the
+        # merge itself added, not what the base had already published.
+        show = ["show", "--format=", "--diff-merges=remerge", commit]
+        findings += scan_change(show, names, f"commit {commit} ")
+    return findings + scan_change(["diff", "--cached"], names, "staged ")
+
+
+def scan_files(paths):
+    findings, names = [], Names()
+    for path in paths:
+        # Only the file's own name is published with it, so the local directory is not a finding.
+        findings += names.findings("", path.name)
+        label = names.label(str(path))
+        try:
+            text = path.read_bytes().decode("utf-8", "replace")
+        except OSError as error:  # its message would print the name
+            raise OSError(f"{label}: {error.strerror}") from None
+        findings += scan_text(label, text)
     return findings
 
 
@@ -112,10 +160,7 @@ def main():
     parser.add_argument("--base", default="origin/main", help="branch the changes will merge into")
     args = parser.parse_args()
     try:
-        if args.files:
-            findings = [f for p in args.files for f in scan_text(str(p), p.read_bytes().decode("utf-8", "replace"))]
-        else:
-            findings = scan_branch(args.base)
+        findings = scan_files(args.files) if args.files else scan_branch(args.base)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"privacy check could not run: {error}", file=sys.stderr)
         return 2

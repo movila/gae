@@ -34,6 +34,8 @@ class Files(unittest.TestCase):
             "personal email": PERSONAL,
             "personal email in escaped JSON": r"\u003c" + PERSONAL + r"\u003e",
             "token": "ghp_" + "a" * 36,
+            "Unix temp": "/" + "tmp/" + "tmp.someone/x",
+            "Unix var temp": "/" + "var/tmp/" + "someone",
         }.items():
             with self.subTest(name):
                 code, output = self.scan(f'{{"command": "{content}"}}')
@@ -52,9 +54,25 @@ class Files(unittest.TestCase):
             r"line one\nnoreply" + AT + "anthropic.com",
             "actions/checkout" + AT + "v4",
             "/" + "home/runner/work/repo",
+            "build/" + "tmp/out",
+            "./" + "tmp/out",
         ]:
             with self.subTest(content):
                 self.assertEqual(self.scan(content)[0], 0)
+
+    def test_file_name_is_checked_and_not_echoed(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, PERSONAL).write_text("", encoding="utf-8")
+            code, output = check(d, PERSONAL)
+            self.assertEqual(code, 1, output)
+            self.assertIn("file name: email address", output)
+            self.assertNotIn(PERSONAL, output)
+
+    def test_unreadable_file_name_is_not_echoed(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = subprocess.run([sys.executable, CHECK, PERSONAL], cwd=d, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn(PERSONAL, result.stdout + result.stderr)
 
     def test_missing_file_is_not_a_pass(self):
         with tempfile.TemporaryDirectory() as d:
@@ -114,6 +132,48 @@ class Branch(unittest.TestCase):
         Path(self.dir, "a.txt").write_text(HOME + "\n", encoding="utf-8")
         self.git("add", "a.txt")
         self.assertEqual(self.run_check()[0], 1)
+
+    def assert_flagged_without_name(self):
+        code, output = self.run_check()
+        self.assertEqual(code, 1, output)
+        self.assertNotIn(PERSONAL, output)
+        return output
+
+    def test_empty_file_with_a_flagged_name(self):
+        self.commit(PERSONAL, "")
+        self.assertIn("file name: email address", self.assert_flagged_without_name())
+
+    def test_flagged_name_is_not_echoed_with_its_content(self):
+        self.commit(PERSONAL, HOME + "\n")
+        self.assertIn("home directory path", self.assert_flagged_without_name())
+
+    def test_staged_flagged_name(self):
+        Path(self.dir, PERSONAL).write_text("", encoding="utf-8")
+        self.git("add", PERSONAL)
+        self.assert_flagged_without_name()
+
+    def test_added_then_removed_before_push(self):
+        self.commit("a.txt", HOME + "\n")
+        self.commit("a.txt", "hello\n")
+        self.assertIn("a.txt:1: home directory path", self.run_check()[1])
+
+    def test_merging_the_base_does_not_report_what_it_already_published(self):
+        self.commit("a.txt", "hello\n")
+        self.git("checkout", "-q", "main")
+        self.commit("more.txt", HOME + "\n")
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_added_while_merging(self):
+        self.commit("a.txt", "hello\n")
+        self.git("checkout", "-q", "main")
+        self.commit("more.txt", "ok\n")
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-commit", "main")
+        self.commit("extra.txt", HOME + "\n")
+        self.commit("extra.txt", "")
+        self.assertIn("extra.txt:1: home directory path", self.run_check()[1])
 
     def test_unknown_base_is_not_a_pass(self):
         self.assertEqual(check(self.dir, "--base", "nowhere")[0], 2)
