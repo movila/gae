@@ -32,6 +32,8 @@ The first seven rows map to mechanisms that exist today. The final row is the fi
 | GAE-REL-001 | Verify the pinned version, digest, and provenance before using a released binary | The verifying installer applies to workflows that consume released binaries. This repository's protected PR gate builds from protected `main`. | [0007](../adr/0007-pinned-verified-releases.md) |
 | GAE-ARC-001 | Keep the context needed for a safe change bounded | Proposed opt-in source file length warning in `gae doctor`. Start with Go and report threshold crossings for review. | [0009](../adr/0009-control-catalog-and-adoption.md) |
 
+Future Protect capability: [privacy-safe evidence export](../evidence.md) should preserve hash-chain verification, CI re-evaluation, and attestation of the exact published bytes.
+
 ## Adoption in `gae.yaml`
 
 Store the declaration in the tracked, protected `gae.yaml`. Pin the version and SHA-256 digest of the embedded
