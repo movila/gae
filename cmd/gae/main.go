@@ -307,6 +307,11 @@ func cmdHook(args []string) error {
 		}
 		reason += " (approval is unsupported in Codex PreToolUse; blocked instead. See --defer-approval)"
 	}
+	if agent == "claude-code" && final.Result == engine.Approval {
+		if note := normalize.OriginNote(in); note != "" {
+			reason += " (" + note + ")"
+		}
+	}
 	emit(hookDecision(agent, final.Result), reason)
 	return nil
 }
