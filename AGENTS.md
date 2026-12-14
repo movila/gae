@@ -56,6 +56,10 @@ embedded OPA · `internal/ci` PR gate and evidence checks · `internal/evidence`
 - Parallel agents: one worktree and one branch per agent task, in areas that do not overlap. Agree on a shared interface
   before parallel work that depends on it. Merge one PR at a time, rebased on the latest `main`; `main` requires the `test`
   check on an up-to-date branch. Merged branches are deleted automatically.
+- When agents share a milestone, use the existing issue or PR to name one driver per task and record the starting
+  `main` SHA, intended write scope, and dependencies such as other PRs or shared interfaces. Agree on a handoff
+  before editing another agent's scope. Record the exact reviewed head, checks run, and gaps. Refresh and rerun
+  affected checks after a related PR lands.
 - An agent may propose a merge-conflict resolution, but a conflict in a protected file (rule 4), `policies/`,
   `internal/normalize`, `internal/engine` or `internal/ci` needs explicit human review. Do not resolve it silently.
   Rationale and what is deferred: [ADR 0008](docs/adr/0008-lightweight-parallel-agent-workflow.md).
