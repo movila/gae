@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -74,6 +75,14 @@ type HookInput struct {
 	ToolUseID string          `json:"tool_use_id"`
 	EventName string          `json:"hook_event_name"`
 	TurnID    string          `json:"turn_id"`
+	MCPServer *MCPServer      `json:"mcp_server"`
+}
+
+// MCPServer is what Claude Code reports about the server behind an MCP tool call (v2.1.274 or later).
+type MCPServer struct {
+	Name    string `json:"name"`
+	Source  string `json:"source"`
+	BuiltIn bool   `json:"built_in"`
 }
 
 // InputDigest identifies a tool call's input independent of hook event. A PermissionRequest carries an
@@ -106,10 +115,30 @@ var internalTools = map[string]string{
 	"WebSearch": "web.fetch", "WebFetch": "web.fetch",
 }
 
-// MCP tools of Claude Code's desktop app that only manage the agent's own state, matched on the
-// exact tool name so the rest of their server still needs approval. The name is all a hook sees:
-// see "Planning tools" in docs/agents.md before adding one.
-var claudeCodeInternalTools = map[string]bool{"mcp__ccd_turn__update_plan": true}
+// MCP tools of Claude Code's desktop app that only manage the agent's own state, mapped from their
+// exact tool name to their server, so the rest of that server still needs approval. See "Planning
+// tools" in docs/agents.md before adding one.
+var claudeCodeInternalTools = map[string]string{"mcp__ccd_turn__update_plan": "ccd_turn"}
+
+// desktopBuiltIn reports whether Claude Code identifies the server as the desktop app's own. A tool
+// name can be chosen by any configured server, but only the host application can register an "sdk"
+// server. Missing or unrecognized origin is not trusted.
+func desktopBuiltIn(s *MCPServer, name string) bool {
+	return s != nil && s.Name == name && s.Source == "sdk" && s.BuiltIn
+}
+
+// OriginNote explains why a desktop planning tool still needs approval: it describes the origin that
+// was reported. It is empty for every other call.
+func OriginNote(in HookInput) string {
+	name, ok := claudeCodeInternalTools[in.ToolName]
+	if !ok || desktopBuiltIn(in.MCPServer, name) {
+		return ""
+	}
+	if in.MCPServer == nil {
+		return "no MCP server origin was reported"
+	}
+	return fmt.Sprintf("reported MCP server origin: source %.40q, built_in %t", in.MCPServer.Source, in.MCPServer.BuiltIn)
+}
 
 // ClaudeCode converts one tool call into one or more canonical actions
 // (a shell line such as "a && b" yields one action per segment).
@@ -144,7 +173,7 @@ func convert(agent string, in HookInput, rt Runtime) []Action {
 	if t, ok := internalTools[in.ToolName]; ok {
 		return []Action{wrap(Body{Type: t, Tool: in.ToolName})}
 	}
-	if agent == "claude-code" && claudeCodeInternalTools[in.ToolName] {
+	if name, ok := claudeCodeInternalTools[in.ToolName]; ok && agent == "claude-code" && desktopBuiltIn(in.MCPServer, name) {
 		return []Action{wrap(Body{Type: "agent.internal", Tool: in.ToolName})}
 	}
 	if strings.HasPrefix(in.ToolName, "mcp__") {

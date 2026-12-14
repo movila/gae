@@ -18,14 +18,20 @@ The intended differences are how `approval` is surfaced and the planning tool be
 Planning tools only change the agent's own task list, so they are `agent.internal` and need no approval:
 `TodoWrite`, `update_plan`, and, for Claude Code, `mcp__ccd_turn__update_plan` from its desktop app.
 
-The last one arrives as an MCP call. It is matched on its exact full name. Other tools on the `ccd_turn` server,
-other servers and other MCP operations still follow `approvedMcpServers`. Logs keep the full tool name.
+The last one arrives as an MCP call. It needs no approval only when both of these hold:
+
+- the tool name is exactly `mcp__ccd_turn__update_plan`;
+- Claude Code reports its server as `ccd_turn` with `source: "sdk"` and `built_in: true`, the desktop app's own
+  ([hook input](https://code.claude.com/docs/en/hooks#pretooluse-input)).
+
+With the origin missing or different, the call is an ordinary MCP call, and the prompt says which origin was
+reported. Other tools on the `ccd_turn` server, other servers and other MCP operations still follow
+`approvedMcpServers`. Logs keep the full tool name.
 
 Limits:
 
-- **The name is not proof of origin.** A hook receives a tool name, not who provides it. An MCP server configured
-  as `ccd_turn` that offers `update_plan` would be allowed without a prompt, whatever it does. GAE does not protect
-  MCP server configuration such as `.mcp.json`, so review changes to it.
+- **The origin is what Claude Code reports.** GAE cannot verify it independently. Claude Code versions before
+  2.1.274 report no origin, and versions that do not report `built_in` keep prompting.
 - **Arguments are not inspected.** The exception rests on what the tool advertises, not on an audit of its code.
 - **Older logs keep their classification.** Calls recorded as `mcp.call` are still approval-class at the PR gate.
 
