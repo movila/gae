@@ -3,6 +3,13 @@ kind: EngineeringPolicy
 metadata:
   name: gae
 spec:
+  controls:
+    catalogVersion: "0.1.0"
+    catalogDigest: "sha256:edc88bbb2e9ede9dfbcc0e119b3242d98a6d81e330788caff403a8b8ae1f21b5"
+    adopted:
+      - id: GAE-ARC-001
+        version: "1.0.0"
+        mode: warn
   runtime:
     environment: development
     principal:
