@@ -32,6 +32,8 @@ The first seven rows map to mechanisms that exist today. The final row is the fi
 | GAE-REL-001 | Verify the pinned version, digest, and provenance before using a released binary | The verifying installer applies to workflows that consume released binaries. This repository's protected PR gate builds from protected `main`. | [0007](../adr/0007-pinned-verified-releases.md) |
 | GAE-ARC-001 | Keep the context needed for a safe change bounded | Proposed opt-in source file length warning in `gae doctor`. Start with Go and report threshold crossings for review. | [0009](../adr/0009-control-catalog-and-adoption.md) |
 
+Future Protect capability: [privacy-safe evidence export](../evidence.md) should preserve hash-chain verification, CI re-evaluation, and attestation of the exact published bytes.
+
 ## Adoption in `gae.yaml`
 
 Store the declaration in the tracked, protected `gae.yaml`. Pin the version and SHA-256 digest of the embedded
@@ -90,6 +92,24 @@ For example, a future Explain Before Execute control could combine guidance on w
 separate check for an explanation and approval tied to the proposed change. Assessing the explanation's accuracy
 requires separate evidence.
 
+### Whole-file configuration validation
+
+The catalog validates `spec.controls`. An unknown key elsewhere in `gae.yaml` can still leave the intended setting
+inactive. Add whole-file validation to `gae doctor` as a separate follow-up. Preserve the existing hook and CI
+configuration behavior.
+
+- Report unknown and duplicate keys at any nesting depth, with their YAML paths.
+- Report wrong value types and unsupported enum values with the same path detail.
+- Keep valid legacy configurations working, including those without `spec.controls`.
+- Test each case, including a misspelled key alongside the valid key.
+
+### MCP findings from GAE
+
+Approval of an MCP server covers its tools, including tools added later. The desktop planning tool in
+[#24](https://github.com/movila/gae/pull/24) is a narrower usability case. Verify its runtime-reported source in a live
+desktop session. Keep the existing MCP approval path when the source is missing or unrecognized. Treat tool names as
+labels and limit the exception to the observed internal planning operation.
+
 ## Context-Bounded Modularity pilot
 
 Start with a configurable physical-line threshold for tracked Go source in the current worktree. Exclude `_test.go`
@@ -122,6 +142,22 @@ deliberation and tools. The counts cover source files the agent read separately 
 There was no independent review of the trial or per-run token measurement. One pair cannot establish an
 efficiency or productivity effect.
 
+### Pre-refactor baseline at `a9c011b`
+
+The 300-line advisory completed and flagged both files below. Use the checks as anchors when assessing a real
+follow-up task.
+
+| File | Lines | Cohesion and operability |
+| --- | ---: | --- |
+| `cmd/gae/main.go` | 500 | The file holds CLI dispatch, evaluation, hook handling, and evidence commands. The paired `eval` fix was local to one handler. First check whether a future change needs more than that handler and its command test. |
+| `internal/normalize/normalize.go` | 379 | The file shares action construction and tool dispatch across adapters and holds shell classification. `filesystem.go` already owns transfer target calculation. Verify whether another extraction would reduce the context needed across the paired adapter and parser tests. |
+
+Both files remain intact. Review cohesion, dependencies, files read and changed, and verification results for an
+actual maintenance task before splitting either file. Over five runs with a warm build cache, the median was
+0.80 s for `go test -count=1 ./cmd/gae` and 0.82 s for `go test -count=1 ./internal/normalize ./internal/parity`.
+These timings measure local verification. Reuse the same tests on both sides of a proposed split, and measure
+agent time and context separately.
+
 ### Acceptance checks
 
 The [acceptance script](../../scripts/controls_acceptance.py) exercises `gae doctor` in a disposable Git checkout.
@@ -145,13 +181,58 @@ and changed, retries, elapsed time to passing verification, and whether the chan
 tokens only where the agent exposes reliable usage. Report unavailable measurements explicitly. Treat the pilot as
 exploratory and require comparable repeated runs before claiming an efficiency or productivity improvement.
 
+## Conventions
+
+A convention is a control whose parameters hold the repository's preference. It uses the catalog, adoption entries,
+modes and three states above. These two controls are **design only**.
+
+| Proposed ID | Outcome | Parameters | Structural check |
+| --- | --- | --- | --- |
+| GAE-DEL-003 | Branch names follow the repository's convention | `prefixes`, `exemptPrefixes` | The head branch starts with an allowed or exempt prefix |
+| GAE-DEL-004 | Pull requests describe the required points | `requiredSections` | Each named heading exists and has text other than template comments |
+
+Both start in `warn`. GAE supplies defaults; the repository chooses. For this repository a starting point would be:
+
+```yaml
+      - id: GAE-DEL-003
+        version: "1.0.0"
+        mode: warn
+        parameters:
+          prefixes: ["feat/", "fix/", "docs/", "refactor/", "chore/"]
+          exemptPrefixes: ["codex/", "gae-pilot/"]
+      - id: GAE-DEL-004
+        version: "1.0.0"
+        mode: warn
+        parameters:
+          requiredSections: ["Objective", "Changes", "Verification", "Risk"]
+```
+
+Match the PR's short head branch name with case-sensitive literal prefixes ending in `/`. For example, the
+`codex/` exemption covers `codex/docs/update` and leaves `codex-tools/update` subject to the normal convention.
+An empty exemption list applies the convention to all branches. Changes to either list go through `gae.yaml` review.
+
+For PR descriptions, match configured names against second-level Markdown headings outside code blocks. Each
+required heading must appear once and contain non-whitespace content after removing HTML comments. For GAE's
+proposed defaults, Objective, Changes, Verification and Risk are required. Decisions and Related are optional.
+
+- **Modes.** `guide` puts the convention where agents and people read it (`AGENTS.md`, the PR template). `warn` reports
+  a deviation in CI and succeeds. `enforce` fails a check that the repository requires. A local hook may warn early, but
+  it is not the enforcement point: a command can be written too many ways.
+- **Native controls first.** Use the PR template for guidance, and the provider's own branch-name rule where the
+  provider and plan offer one. GAE checks only what the platform cannot, and reports which of the two it relied on.
+- **Deterministic.** Both checks are string and heading tests, with no model call. The branch name and PR body are
+  untrusted input and are never interpolated into a shell command. A CI check must run again when the body is edited.
+- **Structure is not quality.** A passing check shows that a `Risk` section has text. It does not show that the risk was
+  assessed. That judgment stays with the reviewer, and a report must say which was checked.
+- **Length is advice.** Aim for about 150 words in a PR description. It is writing guidance and is never checked.
+
 ## Implementation sequence
 
-1. Review this proposal and ADR 0009.
-2. In a separate PR, add the minimal embedded catalog, strict adoption parsing, and lightweight `gae doctor` reporting
-   for the warning pilot. Use the existing protection controls as catalog references. Each verification result needs
-   evidence from its own mechanism.
-3. Run the pilot and use the findings to decide which definitions, modes and profile presets should ship next.
+1. Use the embedded catalog and `gae doctor` warning already implemented in #22. Measure the GAE baseline before
+   refactoring a flagged file. The protection entries stay references to their existing mechanisms.
+2. Extend strict validation in `gae doctor` using the whole-file acceptance criteria above.
+3. Introduce the [conventions](#conventions) one at a time in `warn` mode. Start with the PR sections check so
+   reviewers can assess the verification information earlier.
 
 Defer blueprints, exception management, centralized dashboards, regulatory mappings, and multi-agent scheduling
 until demonstrated adoption warrants them. Keep [Minimum Effective Governance](../adr/0002-minimum-effective-governance.md),
