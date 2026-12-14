@@ -90,6 +90,24 @@ For example, a future Explain Before Execute control could combine guidance on w
 separate check for an explanation and approval tied to the proposed change. Assessing the explanation's accuracy
 requires separate evidence.
 
+### Whole-file configuration validation
+
+The catalog validates `spec.controls`. An unknown key elsewhere in `gae.yaml` can still leave the intended setting
+inactive. Add whole-file validation to `gae doctor` as a separate follow-up. Preserve the existing hook and CI
+configuration behavior.
+
+- Report unknown and duplicate keys at any nesting depth, with their YAML paths.
+- Report wrong value types and unsupported enum values with the same path detail.
+- Keep valid legacy configurations working, including those without `spec.controls`.
+- Test each case, including a misspelled key alongside the valid key.
+
+### MCP findings from GAE
+
+Approval of an MCP server covers its tools, including tools added later. The desktop planning tool in
+[#24](https://github.com/movila/gae/pull/24) is a narrower usability case. Verify its runtime-reported source in a live
+desktop session. Keep the existing MCP approval path when the source is missing or unrecognized. Treat tool names as
+labels and limit the exception to the observed internal planning operation.
+
 ## Context-Bounded Modularity pilot
 
 Start with a configurable physical-line threshold for tracked Go source in the current worktree. Exclude `_test.go`
@@ -122,6 +140,22 @@ deliberation and tools. The counts cover source files the agent read separately 
 There was no independent review of the trial or per-run token measurement. One pair cannot establish an
 efficiency or productivity effect.
 
+### Pre-refactor baseline at `a9c011b`
+
+The 300-line advisory completed and flagged both files below. Use the checks as anchors when assessing a real
+follow-up task.
+
+| File | Lines | Cohesion and operability |
+| --- | ---: | --- |
+| `cmd/gae/main.go` | 500 | The file holds CLI dispatch, evaluation, hook handling, and evidence commands. The paired `eval` fix was local to one handler. First check whether a future change needs more than that handler and its command test. |
+| `internal/normalize/normalize.go` | 379 | The file shares action construction and tool dispatch across adapters and holds shell classification. `filesystem.go` already owns transfer target calculation. Verify whether another extraction would reduce the context needed across the paired adapter and parser tests. |
+
+Both files remain intact. Review cohesion, dependencies, files read and changed, and verification results for an
+actual maintenance task before splitting either file. Over five runs with a warm build cache, the median was
+0.80 s for `go test -count=1 ./cmd/gae` and 0.82 s for `go test -count=1 ./internal/normalize ./internal/parity`.
+These timings measure local verification. Reuse the same tests on both sides of a proposed split, and measure
+agent time and context separately.
+
 ### Acceptance checks
 
 The [acceptance script](../../scripts/controls_acceptance.py) exercises `gae doctor` in a disposable Git checkout.
@@ -148,12 +182,11 @@ exploratory and require comparable repeated runs before claiming an efficiency o
 ## Conventions
 
 A convention is a control whose parameters hold the repository's preference. It uses the catalog, adoption entries,
-modes and three states above; it needs no separate schema or engine. These two are **design only**, and implementing
-them waits for the catalog and modularity pilot below.
+modes and three states above. These two controls are **design only**.
 
 | Proposed ID | Outcome | Parameters | Structural check |
 | --- | --- | --- | --- |
-| GAE-DEL-003 | Branch names follow the repository's convention | `prefixes`, `exempt` | The pull request's head branch starts with an allowed prefix or matches an exemption |
+| GAE-DEL-003 | Branch names follow the repository's convention | `prefixes`, `exemptPrefixes` | The head branch starts with an allowed or exempt prefix |
 | GAE-DEL-004 | Pull requests describe the required points | `requiredSections` | Each named heading exists and has text other than template comments |
 
 Both start in `warn`. GAE supplies defaults; the repository chooses. For this repository a starting point would be:
@@ -164,7 +197,7 @@ Both start in `warn`. GAE supplies defaults; the repository chooses. For this re
         mode: warn
         parameters:
           prefixes: ["feat/", "fix/", "docs/", "refactor/", "chore/"]
-          exempt: ["codex/**", "gae-pilot/**"]
+          exemptPrefixes: ["codex/", "gae-pilot/"]
       - id: GAE-DEL-004
         version: "1.0.0"
         mode: warn
@@ -172,8 +205,13 @@ Both start in `warn`. GAE supplies defaults; the repository chooses. For this re
           requiredSections: ["Objective", "Changes", "Verification", "Risk"]
 ```
 
-`exempt` is part of the convention's own settings, not the general exception mechanism deferred below. A change to
-either list is a reviewed edit to `gae.yaml`.
+Match the PR's short head branch name with case-sensitive literal prefixes ending in `/`. For example, the
+`codex/` exemption covers `codex/docs/update` and leaves `codex-tools/update` subject to the normal convention.
+An empty exemption list applies the convention to all branches. Changes to either list go through `gae.yaml` review.
+
+For PR descriptions, match configured names against second-level Markdown headings outside code blocks. Each
+required heading must appear once and contain non-whitespace content after removing HTML comments. For GAE's
+proposed defaults, Objective, Changes, Verification and Risk are required. Decisions and Related are optional.
 
 - **Modes.** `guide` puts the convention where agents and people read it (`AGENTS.md`, the PR template). `warn` reports
   a deviation in CI and succeeds. `enforce` fails a check that the repository requires. A local hook may warn early, but
@@ -186,16 +224,13 @@ either list is a reviewed edit to `gae.yaml`.
   assessed. That judgment stays with the reviewer, and a report must say which was checked.
 - **Length is advice.** Aim for about 150 words in a PR description. It is writing guidance and is never checked.
 
-Open: whether agent-specific prefixes such as `codex/` are part of the convention or an exemption.
-
 ## Implementation sequence
 
-1. Review this proposal and ADR 0009.
-2. In a separate PR, add the minimal embedded catalog, strict adoption parsing, and lightweight `gae doctor` reporting
-   for the warning pilot. Use the existing protection controls as catalog references. Each verification result needs
-   evidence from its own mechanism.
-3. Run the pilot and use the findings to decide which definitions, modes and profile presets should ship next.
-4. Then implement the two [conventions](#conventions), in `warn` mode.
+1. Use the embedded catalog and `gae doctor` warning already implemented in #22. Measure the GAE baseline before
+   refactoring a flagged file. The protection entries stay references to their existing mechanisms.
+2. Extend strict validation in `gae doctor` using the whole-file acceptance criteria above.
+3. Introduce the [conventions](#conventions) one at a time in `warn` mode. Start with the PR sections check so
+   reviewers can assess the verification information earlier.
 
 Defer blueprints, exception management, centralized dashboards, regulatory mappings, and multi-agent scheduling
 until demonstrated adoption warrants them. Keep [Minimum Effective Governance](../adr/0002-minimum-effective-governance.md),
