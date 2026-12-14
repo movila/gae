@@ -11,7 +11,29 @@ Part of the [GAE documentation](../README.md#documentation).
 | `approval` | `ask` (prompts you) | **blocked** by default (Codex `PreToolUse` cannot `ask`); with `--defer-approval`, handed to Codex's own prompt (see below) |
 
 `internal/parity` asserts that the same actions get the same policy decision from both adapters.
-The only intended difference is how `approval` is surfaced.
+The intended differences are how `approval` is surfaced and the planning tool below.
+
+## Planning tools
+
+Planning tools only change the agent's own task list, so they are `agent.internal` and need no approval:
+`TodoWrite`, `update_plan`, and, for Claude Code, `mcp__ccd_turn__update_plan` from its desktop app.
+
+The last one arrives as an MCP call. It needs no approval only when both of these hold:
+
+- the tool name is exactly `mcp__ccd_turn__update_plan`;
+- Claude Code reports its server as `ccd_turn` with `source: "sdk"` and `built_in: true`, the desktop app's own
+  ([hook input](https://code.claude.com/docs/en/hooks#pretooluse-input)).
+
+With the origin missing or different, the call is an ordinary MCP call, and the prompt says which origin was
+reported. Other tools on the `ccd_turn` server, other servers and other MCP operations still follow
+`approvedMcpServers`. Logs keep the full tool name.
+
+Limits:
+
+- **The origin is what Claude Code reports.** GAE cannot verify it independently. Claude Code versions before
+  2.1.274 report no origin, and versions that do not report `built_in` keep prompting.
+- **Arguments are not inspected.** The exception rests on what the tool advertises, not on an audit of its code.
+- **Older logs keep their classification.** Calls recorded as `mcp.call` are still approval-class at the PR gate.
 
 ## Task worktrees
 
