@@ -23,6 +23,7 @@ jobs:
       - run: opa test policies
       - run: opa fmt --fail policies
       - run: scripts/install_test.sh
+      - run: python3 scripts/privacy_check_test.py
       - name: Check Control Catalog acceptance
         run: |
           bin="$RUNNER_TEMP/gae"
