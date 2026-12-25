@@ -45,6 +45,13 @@ embedded OPA · `internal/ci` PR gate and evidence checks · `internal/evidence`
    that evidence is required.
 7. **Do not push, merge, tag or change repository settings** unless the user asked for that specific action.
 8. **Use secrets safely.** Never read or print `.env`, keys or tokens, and never put them in a log, a test or a PR.
+9. **Publish no personal information.** This repository is public. Never commit, post or export a personal email address,
+   home or temporary directory path, machine or user identifier, credential or unneeded personal detail. Use
+   repository-relative paths and a GitHub `noreply` commit address. Before committing or publishing, inspect generated
+   files, evidence logs included; if one holds such data, leave it out and tell the maintainer. Do not edit a log to
+   clean it (rule 5). Rewriting history or deleting published artifacts needs the maintainer's explicit authorization.
+   Raw session logs stay private and local. Before pushing, run `python3 scripts/privacy_check.py`; before committing an
+   evidence log or posting PR text, run it on that file. It matches known shapes only, so still read session content.
 
 ## Git workflow
 
