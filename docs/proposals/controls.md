@@ -94,9 +94,8 @@ requires separate evidence.
 
 ### Whole-file configuration validation
 
-The catalog validates `spec.controls`. An unknown key elsewhere in `gae.yaml` can still leave the intended setting
-inactive. Add whole-file validation to `gae doctor` as a separate follow-up. Preserve the existing hook and CI
-configuration behavior.
+An unknown key in `gae.yaml` can leave an intended setting inactive. `gae doctor` checks the whole file.
+Hooks and CI retain their existing configuration loader behavior.
 
 - Report unknown and duplicate keys at any nesting depth, with their YAML paths.
 - Report wrong value types and unsupported enum values with the same path detail.
@@ -157,6 +156,19 @@ actual maintenance task before splitting either file. Over five runs with a warm
 0.80 s for `go test -count=1 ./cmd/gae` and 0.82 s for `go test -count=1 ./internal/normalize ./internal/parity`.
 These timings measure local verification. Reuse the same tests on both sides of a proposed split, and measure
 agent time and context separately.
+
+### Advisory dogfood on whole-file validation
+
+The validation change started at `7d39c18` with the 300-line warning enabled. It flagged `cmd/gae/main.go`
+(505 lines) and `internal/normalize/normalize.go` (416 lines). The existing files read directly for the change
+were `cmd/gae/doctor.go`, `internal/config/config.go`, `internal/controls/catalog.go` and
+`scripts/controls_acceptance.py`. The change updated those four files and added two focused Go files.
+The warning prompted checking whether either flagged file was needed. The CLI already had a separate doctor
+entry point, and the normalizer was outside the task. Neither file needed editing or splitting.
+
+The first full local verification passed about three minutes after opening the worktree, with one build retry to
+correct a Go range expression. The expected failures when running new cases against the baseline are separate
+from that retry. This was one advisory run with no warning-off comparison or token measurement.
 
 ### Acceptance checks
 
@@ -230,7 +242,7 @@ proposed defaults, Objective, Changes, Verification and Risk are required. Decis
 
 1. Use the embedded catalog and `gae doctor` warning already implemented in #22. Measure the GAE baseline before
    refactoring a flagged file. The protection entries stay references to their existing mechanisms.
-2. Extend strict validation in `gae doctor` using the whole-file acceptance criteria above.
+2. Validate the entire configuration in `gae doctor` using the whole-file acceptance criteria above.
 3. Introduce the [conventions](#conventions) one at a time in `warn` mode. Start with the PR sections check so
    reviewers can assess the verification information earlier.
 
