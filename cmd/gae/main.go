@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/movila/gae/internal/attest"
@@ -334,6 +335,44 @@ func logDecision(dir, session string, e evidence.Entry) {
 	}
 }
 
+// shellQuote makes path a single word in an agent's hook command. Windows uses double quotes because cmd.exe
+// does not understand single ones; a Windows path cannot contain a double quote.
+func shellQuote(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// setHooks installs the agent's hook entries, each running the gae binary at exe.
+func setHooks(hooks map[string]any, agent, exe string, deferApproval bool) {
+	gae := shellQuote(exe)
+	entry := func(cmd string) []any {
+		return []any{map[string]any{
+			"matcher": "*",
+			"hooks":   []any{map[string]any{"type": "command", "command": cmd, "timeout": 30}},
+		}}
+	}
+	pre := gae + " hook " + agent
+	if deferApproval {
+		pre += " --defer-approval"
+	}
+	hooks["PreToolUse"] = entry(pre)
+	if agent == "claude-code" {
+		// Records what actually ran. PostToolUse fires only on success; failed runs (e.g. a non-zero
+		// exit) arrive as PostToolUseFailure, and both mean "the tool executed".
+		post := entry(gae + " hook claude-code-post")
+		hooks["PostToolUse"] = post
+		hooks["PostToolUseFailure"] = post
+	}
+	if agent == "codex" {
+		// Extra deny layer; also where deferred approvals are enforced.
+		hooks["PermissionRequest"] = entry(gae + " hook codex-permission")
+		// Records what actually ran, so CI can compare decisions with executions.
+		hooks["PostToolUse"] = entry(gae + " hook codex-post")
+	}
+}
+
 func cmdAgent(args []string) error {
 	if len(args) < 2 || args[0] != "configure" {
 		return fmt.Errorf("usage: gae agent configure <claude-code|codex>")
@@ -367,30 +406,7 @@ func cmdAgent(args []string) error {
 	if *deferApproval && args[1] != "codex" {
 		return fmt.Errorf("--defer-approval only applies to codex")
 	}
-	entry := func(cmd string) []any {
-		return []any{map[string]any{
-			"matcher": "*",
-			"hooks":   []any{map[string]any{"type": "command", "command": cmd, "timeout": 30}},
-		}}
-	}
-	pre := exe + " hook " + args[1]
-	if *deferApproval {
-		pre += " --defer-approval"
-	}
-	hooks["PreToolUse"] = entry(pre)
-	if args[1] == "claude-code" {
-		// Records what actually ran. PostToolUse fires only on success; failed runs (e.g. a non-zero
-		// exit) arrive as PostToolUseFailure, and both mean "the tool executed".
-		post := entry(exe + " hook claude-code-post")
-		hooks["PostToolUse"] = post
-		hooks["PostToolUseFailure"] = post
-	}
-	if args[1] == "codex" {
-		// Extra deny layer; also where deferred approvals are enforced.
-		hooks["PermissionRequest"] = entry(exe + " hook codex-permission")
-		// Records what actually ran, so CI can compare decisions with executions.
-		hooks["PostToolUse"] = entry(exe + " hook codex-post")
-	}
+	setHooks(hooks, args[1], exe, *deferApproval)
 	settings["hooks"] = hooks
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
