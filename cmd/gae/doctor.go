@@ -16,6 +16,7 @@ import (
 func cmdDoctor(args []string) error {
 	flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	showCatalog := flags.Bool("catalog", false, "print the exact bytes of the embedded catalog")
+	taskContext := flags.String("task-context", "", "assess a GitHub issue or PR JSON snapshot (file or - for stdin)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -42,11 +43,13 @@ func cmdDoctor(args []string) error {
 		return fmt.Errorf("%s: %w", config.FileName, err)
 	}
 	fmt.Println("Workspace:", ws.Root)
+	var candidateHead string
 	if ws.IsGit {
 		branch, head, err := ws.Head()
 		if err != nil {
 			return err
 		}
+		candidateHead = head
 		if branch != "" && slices.Contains(cfg.Spec.Policy.ProtectedBranches, branch) {
 			fmt.Printf("  warn  checked out on protected branch %q\n", branch)
 		}
@@ -88,6 +91,11 @@ func cmdDoctor(args []string) error {
 	if adoption != nil {
 		reportControls(ws, adoption)
 	}
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "task-context" {
+			reportTaskContext(*taskContext, ws.Root, candidateHead, os.Getenv("GAE_TASK_ID"))
+		}
+	})
 	return nil
 }
 
