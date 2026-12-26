@@ -86,35 +86,21 @@ What GAE can and cannot promise follows from where each piece runs:
 - **With a person**, attestations bind evidence to a human identity ([evidence](evidence.md)).
 - **In the release pipeline**, provenance ties a binary to the workflow that built it ([releases](releases.md)).
 
-## Task-aware engineering governance milestone
+## Task-aware engineering governance
 
-GAE's long-term objective is secure, reliable and efficient engineering at organizational scale. The next milestone
-applies Protect, Guide and Optimize across a complete engineering task, from defining the intended change to verifying
-the reviewed revision. The existing hook policies and protected PR gate continue to govern intercepted actions and
-delivery. Apply [Minimum Effective Governance](adr/0002-minimum-effective-governance.md) to every addition.
+GAE applies Protect, Guide and Optimize across a task, from declaring an objective to assessing the reviewed
+revision. Repository policy and the existing trust boundaries determine authorization. Hosts and repositories
+can adopt the task report separately from hooks and the protected PR gate.
 
-1. **Finish configuration validation.** Codex owns the open [doctor validation PR](https://github.com/movila/gae/pull/31),
-   including its compatibility checks and modularity results. The maintainer owns acceptance and integration.
-2. **Pilot one real task through an existing GitHub issue or PR.** Use the existing template and
-   [worktree workflow](adr/0008-lightweight-parallel-agent-workflow.md). Record the objective, one driver, starting
-   `main` SHA, intended write paths, dependencies, and acceptance checks before editing. At review, record the exact
-   candidate SHA, checks, relevant catalog controls, evidence scope, and verification gaps. The maintainer selects the
-   task and names the driver in that issue or PR before work starts. Review ownership is recorded there as well.
-3. **Automate the repeatable check that earns its place.** The pilot driver records the results and proposes one
-   bounded follow-up. Prefer deterministic checks using Git, GitHub, `gae.yaml`, or the
-   [Control Catalog](proposals/controls.md). The maintainer selects the follow-up using the measured benefit and cost.
-   The [existing conventions plan](proposals/controls.md#implementation-sequence) covers PR description warnings.
+Whole-file `gae doctor` validation landed in [#31](https://github.com/movila/gae/pull/31). The advisory Task
+Contract landed in [#33](https://github.com/movila/gae/pull/33) and was exercised on the quickstart change in
+[#36](https://github.com/movila/gae/pull/36). The [Adoption and Value Validation pilot](pilots/second-repository.md)
+moves the trial to an application repository and measures the cost and value of each added check.
 
-| Purpose | Pilot observation |
-| --- | --- |
-| Protect | Compare changed paths with the declared scope and record unexpected changes found before merge, false alarms, and missing verification. Keep the existing evidence and privacy rules for every public artifact. |
-| Guide | Record which acceptance checks were available at task start and how many clarification or review round trips the task needed. |
-| Optimize | Record files read and changed, retries, time to passing checks, and time spent collecting the measurements. Compare equivalent tasks with the existing workflow when available. Record unavailable data explicitly. |
-
-A task reference links Git, GitHub and scoped evidence for review. The repository's existing policy and trust boundaries
-determine authorization. Keep one worktree and PR per objective, with explicit non-overlapping write scopes and
-dependencies. Integrate sequentially, refresh against `main` after related merges, and rerun affected checks.
-Server-based coordination, scheduling, databases and dashboards remain deferred until measured demand warrants them.
+Keep one worktree and PR per objective, with explicit, non-overlapping write scopes and dependencies. Integrate
+sequentially, refresh against `main` after related merges, and rerun affected checks. Use the existing
+[coordination workflow](adr/0008-lightweight-parallel-agent-workflow.md) and
+[Minimum Effective Governance](adr/0002-minimum-effective-governance.md) when selecting follow-up work.
 
 ### Task Contract pilot
 
@@ -175,6 +161,6 @@ unverified vocabulary. Record stale handoffs and scope discrepancies caught befo
 round trips and preparation time. If the pilot adds handoff work without finding a useful discrepancy, keep the
 existing workflow and defer the report. Use the measured results before changing the pinned catalog.
 
-The [Task Contract acceptance runner](../scripts/task_contract_acceptance.py) exercises the proposed interface using
-synthetic provider data and disposable Git checkouts. Compare normal doctor output against a baseline binary and
-run the new report cases against the candidate before opening the implementation PR.
+The [Task Contract acceptance runner](../scripts/task_contract_acceptance.py) exercises the advisory report using
+synthetic provider data and disposable Git checkouts. When changing the report, compare normal doctor output
+against a baseline binary and run the report cases against the candidate.

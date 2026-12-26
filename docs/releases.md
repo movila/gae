@@ -1,40 +1,48 @@
-# Releases: installing gae pinned and verified
+# Releases
 
-Part of the [GAE documentation](../README.md#documentation).
+Part of the [GAE documentation](../README.md#documentation). The release workflow builds five binaries for the
+reviewed tag, attests those binaries and `SHA256SUMS`, and stages a draft. GAE's own
+[protected PR gate](pr-gate.md) builds from protected `main`.
 
-Workflows that install GAE should use an exact release version and a verified digest. This repository's
-[protected PR gate](pr-gate.md) builds GAE from protected `main`.
+## Install a pinned release
 
-On an existing `vX.Y.Z` tag, [the release workflow](../.github/workflows/release.yml) tests and builds five binaries,
-attests each binary and `SHA256SUMS`, and uploads them to a draft release.
+Use `scripts/install.sh` from a reviewed GAE checkout, with GitHub CLI on `PATH`. Run the installer from that
+checkout and choose an explicit destination. Install from the public release after reviewing its version and
+platform-specific digest. The following example pins `v0.1.2` for macOS ARM64. Use the matching asset name
+for your platform and the reviewed source commit for your release.
 
-**Installing** (`scripts/install.sh`, vendored into your repo at `.github/gae/install.sh` and protected by CODEOWNERS):
-
-```bash
-.github/gae/install.sh --repo movila/gae --version v0.1.0 --sha256 <digest from the release's SHA256SUMS>
+```sh
+set -eu
+release_tag=v0.1.2
+release_commit=9ae3ae46b8e7dca08ea4fd70f0df00de85f61ad6
+asset="gae_${release_tag}_darwin_arm64"
+manifest_dir=$(mktemp -d)
+gh release download "$release_tag" --repo movila/gae --pattern SHA256SUMS --dir "$manifest_dir"
+gh attestation verify "$manifest_dir/SHA256SUMS" --repo movila/gae \
+  --signer-workflow movila/gae/.github/workflows/release.yml \
+  --source-ref "refs/tags/$release_tag" --source-digest "$release_commit" \
+  --deny-self-hosted-runners
+digest=$(awk -v asset="$asset" '$2 == asset { print $1 }' "$manifest_dir/SHA256SUMS")
+scripts/install.sh --repo movila/gae --version "$release_tag" --sha256 "$digest" --dest "$HOME/.local/bin"
+"$HOME/.local/bin/gae" version
 ```
 
-Nothing becomes executable until **both** checks pass, in this order:
+Add the destination to `PATH` before running the quickstart. The installer verifies the pinned checksum, GitHub
+build provenance, and the binary's reported version before placing it in the destination. Its default destination
+is `$HOME/.local/bin`. It supports macOS and Linux on AMD64 and ARM64. For the Windows binary, verify the
+artifact's checksum and provenance before installing it manually.
 
-1. the downloaded file's SHA-256 equals the digest you pinned, so you get exactly the bytes you reviewed;
-2. `gh attestation verify` confirms it was built by `movila/gae`'s `release.yml`, from `refs/tags/<version>`, on a
-   GitHub-hosted runner (`--deny-self-hosted-runners`), so you know where those bytes came from.
+## Verify a release
 
-It then checks that the binary reports the version you asked for. The version must be an exact `vX.Y.Z`, the repo must be
-a valid `OWNER/REPO` (path tricks such as `../x` are rejected), and the digest pin is mandatory. A missing `gh`, digest
-mismatch or provenance failure leaves nothing installed. `scripts/install_test.sh` covers all of these.
-
-## Verify the first release
-
-1. Review the workflow through protected `main` and restrict release-tag creation, updates and deletion. Tag the
-   reviewed commit after CI passes. Confirm that the remote tag and the release run both resolve to that commit.
-2. Download the draft's five binaries and `SHA256SUMS` into an empty directory. Verify provenance for all six files
-   using the repository, workflow, tag, and reviewed source commit. Use the verified manifest to check each binary's
-   digest. Run the following in the download directory with `release_commit` set to the reviewed full commit SHA.
+1. Confirm the release workflow and its action pins are reviewed on protected `main`. Check the active tag
+   protections and successful CI on the exact release commit. The maintainer authorizes tag creation. Confirm the
+   remote tag and the release workflow run both resolve to that commit.
+2. Review the generated notes against the merged diff. Download the draft's five binaries and `SHA256SUMS` in an
+   empty directory. Set `release_tag` and `release_commit` to the reviewed tag and full SHA, then verify each
+   artifact before publishing.
 
    ```sh
    set -eu
-   release_tag=v0.1.0
    for asset in SHA256SUMS gae_"$release_tag"_*; do
      gh attestation verify "$asset" --repo movila/gae \
        --signer-workflow movila/gae/.github/workflows/release.yml \
@@ -44,11 +52,19 @@ mismatch or provenance failure leaves nothing installed. `scripts/install_test.s
    shasum -a 256 -c SHA256SUMS
    ```
 
-3. Publish the draft after verification passes. Test the public download using the reviewed installer and an empty
-   destination on macOS ARM64 and Linux AMD64. Confirm `gae version` and evaluate a sample action. Repeat with a
-   wrong digest and confirm the destination stays empty. Verify Windows provenance and checksum in step 2.
+3. Publish after the draft checks pass. Use an empty install destination on macOS ARM64 and Linux AMD64. Check
+   `gae version`, evaluate a sample action, and run `gae doctor` in a disposable Git checkout. Repeat with a wrong
+   digest and confirm that the empty destination remains empty. For Windows, record the checksum and provenance
+   check from step 2.
+4. Record the reviewed SHA, test run, release run and clean-install results. Report the platforms and live
+   behaviors still untested.
 
-Local verification covers reproducible builds and installer tests with a stand-in `gh`. The first tagged run and
-public install will exercise GitHub's release and provenance services.
+A local build using `scripts/release-build.sh` checks compilation and checksums before tagging. GitHub build
+provenance is available from the tagged workflow and identifies the workflow and revision that built the artifact.
 
-Provenance proves *which workflow built the bytes*, not that the source was reviewed or free of defects.
+## Compatibility
+
+`v0.1.2` predates whole-file validation and `gae doctor --task-context`. A binary containing whole-file
+validation can report an error for an unknown key, duplicate key, wrong type, or unsupported value in an existing
+`gae.yaml`. Review the exact YAML path reported by `gae doctor`. Valid legacy configurations remain supported, and
+the hook and CI configuration loader retains its existing behavior. The Task Contract report is opt-in.
