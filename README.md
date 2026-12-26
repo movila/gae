@@ -1,17 +1,23 @@
 # Governed Agentic Engineering (GAE)
 
-**One governance framework. Any coding agent.**
-
 GAE exists to **protect** against unsafe or unreliable agent actions, **guide** agents and repositories toward good
 practice, and **optimize** the path to delivery.
 
-GAE separates engineering governance from the agents doing the work, the way OPA separates policy from applications.
-Tool calls from a coding agent are normalized into a **canonical action**, evaluated by **OPA/Rego** policy packs, and
-answered with `allow`, `deny` or `approval`. Policies are written once and shared across agents.
+The Claude Code and Codex adapters normalize supported tool calls into a **canonical action**. Embedded **OPA/Rego**
+evaluates the same policies for both adapters and returns `allow`, `deny` or `approval`.
 
-> Status: Phase 1 prototype. Two adapters (Claude Code, Codex), four reference policy packs, no enterprise control plane yet.
->
-> Today GAE mostly protects. Guidance so far is documents ([AGENTS.md](AGENTS.md), [decision records](docs/adr/README.md)), and optimization is an unmeasured hypothesis ([ADR 0002](docs/adr/0002-minimum-effective-governance.md)).
+## Capabilities on main
+
+- **Protect** supported actions through local hooks. This repository's protected PR gate independently assesses the
+  candidate diff and submitted evidence with policy from protected `main`.
+- **Guide** with `gae doctor` configuration diagnostics, the [Control Catalog](docs/proposals/controls.md), and the
+  optional [Task Contract report](docs/architecture.md#task-contract-pilot). It compares committed paths with the
+  scope in a GitHub issue or PR snapshot. A separate overlap check compares open PRs and local worktrees.
+- **Optimize** by measuring delivery through the [adoption pilot](docs/pilots/second-repository.md). Modularity
+  warnings and the Task Contract have been tried in GAE. The results establish a baseline for measuring value.
+
+Check `gae version` and the [release notes](https://github.com/movila/gae/releases) when installing a binary.
+`v0.1.2` predates the Task Contract and whole-file configuration validation.
 
 ```
 agent tool call ──► adapter ──► canonical action ──► OPA (Rego packs) ──► allow | deny | approval
@@ -26,34 +32,21 @@ To try GAE from this source checkout, use the Go version in `go.mod` and install
 
 ```bash
 go build -o bin/gae ./cmd/gae
-./bin/gae init                          # writes the default lightweight gae.yaml
-./bin/gae agent configure claude-code   # hooks in .claude/settings.json
-./bin/gae agent configure codex         # hooks in .codex/hooks.json (then run /hooks in Codex to trust them)
-./bin/gae doctor                        # readiness checks
+./bin/gae doctor
 ./bin/gae eval -f examples/action-terraform-apply.json
 ```
 
-Use `gae init --profile lightweight` to select the default explicitly, or `gae init --profile team` to
-require `GAE_TASK_ID` for Git commits checked by an agent hook. The preset writes its settings to
-`gae.yaml` during initialization.
+The sample evaluates to `deny` and returns exit status 3.
+
+For a repository without `gae.yaml`, `gae init --profile lightweight` selects the default preset.
+`gae init --profile team` requires `GAE_TASK_ID` for Git commits checked by an agent hook.
 
 ### Set up GAE in another Git repository
 
-Install a [pinned, verified GAE release](docs/releases.md) and put `gae` on your `PATH`. From the root of the
-new repository, add local Git exclusions before configuring the agents you use. The generated hooks contain the
-absolute path to your GAE binary and belong in your local checkout.
-
-```sh
-gae init
-printf '%s\n' '' '/.claude/settings.json' '/.codex/hooks.json' >> "$(git rev-parse --git-path info/exclude)"
-gae agent configure claude-code
-gae agent configure codex
-gae doctor
-git status --short --untracked-files=all
-```
-
-Review `gae.yaml` and the `.gitignore` update before committing. For Codex, use `/hooks` to trust the local hook.
-Git exclusions apply to untracked files. Review any already tracked hook configuration separately.
+Follow the [second-repository onboarding steps](docs/pilots/second-repository.md#onboard-one-application-repository)
+with a [pinned, verified release](docs/releases.md#install-a-pinned-release). Start with `gae doctor` and the
+application repository's existing CI and review process. The guide covers optional local hooks and how to verify
+that Git ignores the generated files.
 
 ## What the reference policies do
 
@@ -68,10 +61,9 @@ Run the policy tests with `opa test policies -v`, and the Go tests with `go test
 
 ## Soft controls vs hard controls
 
-A hook is **not a security boundary**. GAE's shell classifier is best-effort: `python -c "..."`, scripts, or aliases can
-do what a blocked command does. Treat GAE decisions as *soft controls* (guidance and interception) and back every policy
-that matters with *hard controls*: sandboxing, scoped/temporary IAM credentials, protected branches and mandatory CI
-gates. GAE should tell you where those are missing (`gae doctor` is the start of that).
+A hook provides guidance and best-effort interception. Use sandboxing, scoped credentials, protected branches and
+required CI for independently enforced controls. The Task Contract is advisory, and evidence verification covers
+submitted records. See the [adapter limits](docs/agents.md) and the [protected gate's trust model](docs/pr-gate.md).
 
 ## Documentation
 
@@ -80,6 +72,7 @@ gates. GAE should tell you where those are missing (`gae doctor` is the start of
 - [Protected PR gate](docs/pr-gate.md): enforcing policy on pull requests.
 - [Evidence, attestations and execution records](docs/evidence.md): proving what the agent did.
 - [Releases](docs/releases.md): installing gae pinned and verified.
+- [Adoption and value validation](docs/pilots/second-repository.md): second-repository setup and comparison protocol.
 - [Decision records](docs/adr/README.md): why the design is the way it is.
 - [AGENTS.md](AGENTS.md): instructions for coding agents working in this repository.
 
@@ -99,17 +92,12 @@ examples/        sample actions
 
 ## Roadmap
 
-**Done (prototype):**
-- Canonical action schema, embedded OPA engine and four reference policy packs.
-- Claude Code and Codex adapters, including Codex `PermissionRequest` handling ([with a known gap](docs/agents.md)).
-- File-level CI gate and the protected PR gate pilot ([docs](docs/pr-gate.md)).
-- Evidence: hash-chained logs, optional HMAC, Sigstore attestations and execution records ([docs](docs/evidence.md)).
-- Pinned, verified release tooling ([scripted, not yet exercised on GitHub](docs/releases.md)).
+1. Prepare and verify a release containing the advisory Task Contract and configuration diagnostics.
+2. Onboard one application repository and use a pinned binary on real maintenance work.
+3. Compare equivalent tasks with and without GAE to measure elapsed time, rework, reviewer effort and verification
+   outcomes. Use that evidence to choose the next deterministic improvement.
 
-**Next:**
-- Publish a first release and verify the provenance path end to end on GitHub.
-- Task contracts, shared context resolution and readiness scoring.
-- Policy distribution (OPA bundles), identity, telemetry and dashboards.
+The [controls proposal](docs/proposals/controls.md#implementation-sequence) tracks conventions and catalog adoption.
 
 ## License and security
 
