@@ -13,6 +13,7 @@ Names that privacy_check.py would flag are replaced by a number.
 
 import json
 import posixpath
+import re
 import subprocess
 import sys
 import unicodedata
@@ -33,12 +34,27 @@ def key(path):
 
 def overlapping(intended, changed):
     wanted = [key(p) for p in intended]
-    return sorted(f for f in set(changed) if any(w == "." or key(f) == w or key(f).startswith(w + "/") for w in wanted))
+
+    def clashes(f):
+        # The last case: someone's file sits where the intended path needs a directory.
+        return any(w == "." or f == w or f.startswith(w + "/") or w.startswith(f + "/") for w in wanted)
+
+    return sorted(f for f in set(changed) if clashes(key(f)))
 
 
-def pr_paths(pr):
+def origin_repo():
+    """The host and owner/name behind origin. gh's own default can be another repository, such as a fork's parent."""
+    url = run("git", "remote", "get-url", "origin").strip()
+    match = re.fullmatch(r"(?:(?:https|ssh)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/|[^@/]+@([^/:]+):)([\w.-]+/[\w.-]+?)(?:\.git)?/?",
+                         url)
+    if not match:
+        raise ValueError("cannot tell which GitHub repository origin is")
+    return match.group(1) or match.group(2), match.group(3)
+
+
+def pr_paths(host, repo, pr):
     """Every path a pull request touches, both sides of a rename. gh's own file list is capped and omits old names."""
-    lines = run("gh", "api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/files",
+    lines = run("gh", "api", "--hostname", host, "--paginate", f"repos/{repo}/pulls/{pr['number']}/files",
                 "--jq", ".[] | [.filename, .previous_filename] | @json").splitlines()
     if len(lines) < pr["changedFiles"]:
         raise ValueError("incomplete file list")
@@ -89,11 +105,13 @@ def main(intended):
         if run("git", "rev-parse", "--show-prefix").strip():
             raise ValueError("not at the repository root")
         branch = run("git", "branch", "--show-current").strip()
-        prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", str(LIMIT),
+        host, repo = origin_repo()
+        selected = f"{host}/{repo}"
+        prs = json.loads(run("gh", "pr", "list", "--repo", selected, "--state", "open", "--limit", str(LIMIT),
                              "--json", "number,headRefName,isCrossRepository,changedFiles"))
         if len(prs) >= LIMIT:
             raise ValueError("too many open pull requests")
-        merged = json.loads(run("gh", "pr", "list", "--state", "merged", "--base", "main", "--limit", str(LIMIT),
+        merged = json.loads(run("gh", "pr", "list", "--repo", selected, "--state", "merged", "--base", "main", "--limit", str(LIMIT),
                                 "--json", "headRefName,headRefOid,isCrossRepository"))
         landed = {(p["headRefName"], p["headRefOid"]) for p in merged if not p["isCrossRepository"]}
         found, safe = [], Names()
@@ -101,7 +119,7 @@ def main(intended):
             # A fork may use the same branch name; only this repository's branch is the caller's own.
             if pr["headRefName"] == branch and not pr["isCrossRepository"]:
                 continue
-            hits = overlapping(intended, pr_paths(pr))
+            hits = overlapping(intended, pr_paths(host, repo, pr))
             if hits:
                 found.append((f"PR #{pr['number']} ({safe.label(pr['headRefName'])})", hits))
         for tree in parse_worktrees(run("git", "worktree", "list", "--porcelain")):

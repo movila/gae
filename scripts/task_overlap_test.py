@@ -31,10 +31,16 @@ class Overlap(unittest.TestCase):
         self.git("worktree", "add", "-q", "-b", "peer", self.other, "main")
         self.prs = []
         self.done = []  # finished pull requests
+        self.origin = "https://github.com/o/r.git"
 
         def run(*cmd, cwd=None):
+            if "get-url" in cmd:
+                return self.origin + "\n"
             if cmd[0] != "gh":
                 return REAL_RUN(*cmd, cwd=cwd or self.d)
+            # Unless told otherwise, gh may answer for another repository, such as a fork's parent.
+            if "o/r" not in " ".join(cmd) and "github.com/o/r" not in cmd:
+                return "[]" if cmd[1] == "pr" else ""
             if cmd[1] == "api":
                 pr = next(p for p in self.prs if f"/pulls/{p['number']}/files" in " ".join(cmd))
                 return "".join(json.dumps([f["path"], f.get("was")]) + "\n" for f in pr["files"])
@@ -131,6 +137,22 @@ class Overlap(unittest.TestCase):
         self.assertEqual(self.check()[0], 1)
         self.done = [{"headRefName": "peer", "headRefOid": head, "isCrossRepository": False}]
         self.assertEqual(self.check()[0], 0)
+
+    def test_every_origin_form_names_the_repository(self):
+        self.pr()
+        for url in ("https://github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git"):
+            with self.subTest(url=url):
+                self.origin = url
+                self.assertEqual(self.check()[0], 1)
+
+    def test_unknown_origin_is_not_clear(self):
+        self.origin = "../elsewhere"
+        self.assertEqual(self.check()[0], 2)
+
+    def test_file_where_a_directory_is_needed(self):
+        self.write("new", "a file\n", self.other)
+        self.assertEqual(self.check("new/thing.txt")[0], 1)
+        self.assertEqual(self.check("newer/thing.txt")[0], 0)
 
     def test_sensitive_names_are_not_printed(self):
         name = f"shared/someone{AT}corp-mail.io.txt"
