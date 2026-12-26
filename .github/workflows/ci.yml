@@ -24,6 +24,7 @@ jobs:
       - run: opa fmt --fail policies
       - run: scripts/install_test.sh
       - run: python3 scripts/privacy_check_test.py
+      - run: python3 scripts/task_overlap_test.py
       - name: Check Control Catalog acceptance
         run: |
           bin="$RUNNER_TEMP/gae"
