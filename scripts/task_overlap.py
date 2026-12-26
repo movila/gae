@@ -12,8 +12,10 @@ Names that privacy_check.py would flag are replaced by a number.
 """
 
 import json
+import posixpath
 import subprocess
 import sys
+import unicodedata
 
 from privacy_check import Names
 
@@ -24,9 +26,14 @@ def run(*cmd, cwd=None):
     return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
+def key(path):
+    """One spelling per file. Case is ignored because macOS usually does, at the cost of an extra warning elsewhere."""
+    return unicodedata.normalize("NFC", posixpath.normpath(path)).casefold()
+
+
 def overlapping(intended, changed):
-    wanted = [p.removeprefix("./").rstrip("/") for p in intended]
-    return sorted(f for f in set(changed) if any(w in ("", ".") or f == w or f.startswith(w + "/") for w in wanted))
+    wanted = [key(p) for p in intended]
+    return sorted(f for f in set(changed) if any(w == "." or key(f) == w or key(f).startswith(w + "/") for w in wanted))
 
 
 def pr_paths(pr):
@@ -57,13 +64,14 @@ def names(cwd, *args):
     return [n for n in run("git", *args, "-z", cwd=cwd).split("\0") if n]
 
 
-def worktree_changes(path, base, done_heads, head):
+def worktree_changes(path, base, landed, tree):
     # Index and working copy separately: a diff against HEAD misses a staged change later undone on disk.
     changed = names(path, "diff", "--name-only", "--no-renames", "--cached", "HEAD")
     changed += names(path, "diff", "--name-only", "--no-renames")
     changed += names(path, "ls-files", "--others", "--exclude-standard")
-    # A squash-merged or closed branch still differs from the merge base; its PR head tells us it is finished.
-    if head not in done_heads:
+    # A squash-merged branch still differs from the merge base. Its own merged PR says it landed; another branch
+    # at the same commit may still be active, so the name has to match too.
+    if (tree["branch"], tree["head"]) not in landed:
         changed += names(path, "diff", "--name-only", "--no-renames", base + "...HEAD")
     return changed
 
@@ -85,8 +93,9 @@ def main(intended):
                              "--json", "number,headRefName,isCrossRepository,changedFiles"))
         if len(prs) >= LIMIT:
             raise ValueError("too many open pull requests")
-        closed = json.loads(run("gh", "pr", "list", "--state", "closed", "--limit", "100", "--json", "headRefOid"))
-        done_heads = {p["headRefOid"] for p in closed}  # merged or abandoned
+        merged = json.loads(run("gh", "pr", "list", "--state", "merged", "--base", "main", "--limit", str(LIMIT),
+                                "--json", "headRefName,headRefOid,isCrossRepository"))
+        landed = {(p["headRefName"], p["headRefOid"]) for p in merged if not p["isCrossRepository"]}
         found, safe = [], Names()
         for pr in prs:
             # A fork may use the same branch name; only this repository's branch is the caller's own.
@@ -98,7 +107,7 @@ def main(intended):
         for tree in parse_worktrees(run("git", "worktree", "list", "--porcelain")):
             if tree["path"] == here or tree.get("prunable"):
                 continue
-            hits = overlapping(intended, worktree_changes(tree["path"], "origin/main", done_heads, tree["head"]))
+            hits = overlapping(intended, worktree_changes(tree["path"], "origin/main", landed, tree))
             if hits:
                 # Never print the directory: it holds a home path.
                 name = safe.label(tree["branch"]) if tree["branch"] else "detached " + tree["head"][:7]

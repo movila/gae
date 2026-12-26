@@ -30,6 +30,7 @@ class Overlap(unittest.TestCase):
         self.git("checkout", "-q", "-b", "task")
         self.git("worktree", "add", "-q", "-b", "peer", self.other, "main")
         self.prs = []
+        self.done = []  # finished pull requests
 
         def run(*cmd, cwd=None):
             if cmd[0] != "gh":
@@ -37,7 +38,7 @@ class Overlap(unittest.TestCase):
             if cmd[1] == "api":
                 pr = next(p for p in self.prs if f"/pulls/{p['number']}/files" in " ".join(cmd))
                 return "".join(json.dumps([f["path"], f.get("was")]) + "\n" for f in pr["files"])
-            return json.dumps([] if "closed" in cmd else self.prs)
+            return json.dumps(self.prs if "open" in cmd else self.done)
 
         t.run = run
         self.addCleanup(setattr, t, "run", REAL_RUN)
@@ -110,6 +111,26 @@ class Overlap(unittest.TestCase):
         for path in ("../shared", os.path.join(self.d, "shared"), "shared/*"):
             with self.subTest(path=path):
                 self.assertEqual(self.check(path)[0], 2)
+
+    def test_equivalent_spellings_of_a_path(self):
+        self.pr()
+        for path in ("shared/./a.txt", "shared//a.txt", "./shared/", "Shared/A.txt"):
+            with self.subTest(path=path):
+                self.assertEqual(self.check(path)[0], 1)
+
+    def commit_in_peer(self):
+        self.write("shared/a.txt", "work\n", self.other)
+        self.git("commit", "-q", "-am", "work", cwd=self.other)
+        return self.git("rev-parse", "HEAD", cwd=self.other).strip()
+
+    def test_finished_pr_hides_only_its_own_branch(self):
+        head = self.commit_in_peer()
+        self.done = [{"headRefName": "another", "headRefOid": head, "isCrossRepository": False}]
+        self.assertEqual(self.check()[0], 1)
+        self.done = [{"headRefName": "peer", "headRefOid": head, "isCrossRepository": True}]
+        self.assertEqual(self.check()[0], 1)
+        self.done = [{"headRefName": "peer", "headRefOid": head, "isCrossRepository": False}]
+        self.assertEqual(self.check()[0], 0)
 
     def test_sensitive_names_are_not_printed(self):
         name = f"shared/someone{AT}corp-mail.io.txt"
