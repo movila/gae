@@ -85,3 +85,96 @@ What GAE can and cannot promise follows from where each piece runs:
   the check and protects the files that configure it.
 - **With a person**, attestations bind evidence to a human identity ([evidence](evidence.md)).
 - **In the release pipeline**, provenance ties a binary to the workflow that built it ([releases](releases.md)).
+
+## Task-aware engineering governance milestone
+
+GAE's long-term objective is secure, reliable and efficient engineering at organizational scale. The next milestone
+applies Protect, Guide and Optimize across a complete engineering task, from defining the intended change to verifying
+the reviewed revision. The existing hook policies and protected PR gate continue to govern intercepted actions and
+delivery. Apply [Minimum Effective Governance](adr/0002-minimum-effective-governance.md) to every addition.
+
+1. **Finish configuration validation.** Codex owns the open [doctor validation PR](https://github.com/movila/gae/pull/31),
+   including its compatibility checks and modularity results. The maintainer owns acceptance and integration.
+2. **Pilot one real task through an existing GitHub issue or PR.** Use the existing template and
+   [worktree workflow](adr/0008-lightweight-parallel-agent-workflow.md). Record the objective, one driver, starting
+   `main` SHA, intended write paths, dependencies, and acceptance checks before editing. At review, record the exact
+   candidate SHA, checks, relevant catalog controls, evidence scope, and verification gaps. The maintainer selects the
+   task and names the driver in that issue or PR before work starts. Review ownership is recorded there as well.
+3. **Automate the repeatable check that earns its place.** The pilot driver records the results and proposes one
+   bounded follow-up. Prefer deterministic checks using Git, GitHub, `gae.yaml`, or the
+   [Control Catalog](proposals/controls.md). The maintainer selects the follow-up using the measured benefit and cost.
+   The [existing conventions plan](proposals/controls.md#implementation-sequence) covers PR description warnings.
+
+| Purpose | Pilot observation |
+| --- | --- |
+| Protect | Compare changed paths with the declared scope and record unexpected changes found before merge, false alarms, and missing verification. Keep the existing evidence and privacy rules for every public artifact. |
+| Guide | Record which acceptance checks were available at task start and how many clarification or review round trips the task needed. |
+| Optimize | Record files read and changed, retries, time to passing checks, and time spent collecting the measurements. Compare equivalent tasks with the existing workflow when available. Record unavailable data explicitly. |
+
+A task reference links Git, GitHub and scoped evidence for review. The repository's existing policy and trust boundaries
+determine authorization. Keep one worktree and PR per objective, with explicit non-overlapping write scopes and
+dependencies. Integrate sequentially, refresh against `main` after related merges, and rerun affected checks.
+Server-based coordination, scheduling, databases and dashboards remain deferred until measured demand warrants them.
+
+### Task Contract pilot
+
+**Owner** Codex. Claude independently reviewed the interface and acceptance cases. The doctor report builds on
+[PR #31](https://github.com/movila/gae/pull/31). Claude owns the separate coordination work for detecting overlap
+across tasks. The [existing controls proposal](proposals/controls.md#conventions) tracks conventions.
+
+`GAE_TASK_ID` already flows from the hook process environment to `task.id` in the [canonical action](../spec/action.schema.json)
+and into session evidence. The team policy checks that a task ID is present for intercepted commits. The ID
+identifies related work and carries the trust of its source. The optional Task Contract report adds context at
+task start and review while keeping the action schema, policy, evidence format and adoption pins compatible.
+
+Use `gae doctor --task-context -` with a read-only JSON snapshot of one same-repository GitHub issue or PR.
+The caller can use the existing GitHub CLI to obtain `url`, `number`, `title`, `body` and `assignees`, plus
+`baseRefName`, `baseRefOid` and `headRefOid` for a PR. Pipe the snapshot on standard input or provide a file
+outside the checkout. The flag opts in to a local assessment of that snapshot.
+
+```sh
+gh pr view 42 --json url,number,title,body,assignees,baseRefName,baseRefOid,headRefOid |
+  gae doctor --task-context -
+```
+
+| Contract field | Source and fallback |
+| --- | --- |
+| Task ID and objective | Derive `owner/repo#number` from the GitHub reference. Use `## Objective` when present, otherwise use the title. Show a differing `GAE_TASK_ID` as a correlation warning. |
+| Driver | Read `Task driver:` from the issue or PR. Otherwise use the sole GitHub assignee. Zero or multiple assignees leave the driver unverified. |
+| Starting commit | Read `Starting commit:` as a full commit ID in the repository's object format. Record it once using Git at task start and retain it as handoff context across syncs. |
+| Intended write scope | Read `Write scope:` as comma-separated repository-relative files or directory prefixes ending in `/`. A prefix matches on a path-component boundary. Require an explicit scope before assessing it. |
+| Dependencies and constraints | Read optional `Dependencies:` and `Constraints:` declarations from the same handoff. Preserve them as human-readable context and report absent values as undeclared. |
+| Acceptance and verification | Reuse `## Acceptance criteria` when present and `## Verification` for planned checks and actual results. Report each section as present or undeclared. The reviewer verifies outcomes and check receipts against the candidate SHA. |
+
+Reuse the existing issue or PR text. Put short metadata lines in its handoff or `## Decisions` section when the
+repository cannot derive the value. Read each declaration once outside comments and fenced code blocks, and mark
+duplicates or conflicts as unverified. Show field sources and the assessed Git revision. Resolve the GitHub reference
+against the checkout's repository before interpreting it. Treat titles, bodies and metadata as data. Never evaluate
+embedded commands or fetch linked resources during the report.
+
+Before editing, the driver runs the report to check the plan. Before review, run it on the candidate commit and
+compare committed changes against the self-declared scope in the snapshot. Reuse the PR gate's merge-base diff
+from local `origin/main` to the candidate and count both sides of a rename. This excludes changes incorporated
+from `main` and keeps the comparison independent of the declared start. Report the base and candidate SHAs.
+For a PR snapshot, assess scope only when it targets `main` and its base and head match the local refs.
+Report a missing base or a stale snapshot as unverified. Report an empty diff as no committed changes.
+
+Absolute, traversal and wildcard expressions are invalid scope declarations. Outside-scope paths produce
+advisory findings. Missing, malformed or out-of-date context produces an explicit unverified result. These
+findings preserve the normal doctor exit status, including existing configuration errors. The report covers
+committed paths. Local edits, ignored files, other worktrees and activity outside Git are outside that observation.
+The reviewer confirms scope amendments and checks verification against the candidate. Existing repository policies
+and trusted `main` govern authorization and the required gate.
+
+The pilot targets review handoffs that cite an older candidate after a sync, as happened when
+[#29](https://github.com/movila/gae/pull/29) and [#30](https://github.com/movila/gae/pull/30) needed fresh checks.
+It costs one explicit snapshot per assessment, a local read and Git diff, and the time to record any missing
+start or scope metadata in the existing task discussion. The usual PR workflow remains available for one-line fixes.
+Implementation is one doctor entry point with parsing and comparison tests. Use the catalog's declared and
+unverified vocabulary. Record stale handoffs and scope discrepancies caught before review, false alarms, review
+round trips and preparation time. If the pilot adds handoff work without finding a useful discrepancy, keep the
+existing workflow and defer the report. Use the measured results before changing the pinned catalog.
+
+The [Task Contract acceptance runner](../scripts/task_contract_acceptance.py) exercises the proposed interface using
+synthetic provider data and disposable Git checkouts. Compare normal doctor output against a baseline binary and
+run the new report cases against the candidate before opening the implementation PR.
