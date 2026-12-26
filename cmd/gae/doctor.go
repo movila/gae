@@ -33,13 +33,13 @@ func cmdDoctor(args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, found, err := config.Load(ws.Root)
+	cfg, found, err := config.LoadForDoctor(ws.Root)
 	if err != nil {
 		return err
 	}
 	adoption, err := controls.ParseAdoption(cfg.Spec.Controls)
 	if err != nil {
-		return fmt.Errorf("spec.controls: %w", err)
+		return fmt.Errorf("%s: %w", config.FileName, err)
 	}
 	fmt.Println("Workspace:", ws.Root)
 	if ws.IsGit {
