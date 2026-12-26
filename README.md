@@ -22,7 +22,7 @@ agent tool call ──► adapter ──► canonical action ──► OPA (Rego
 
 ## Quick start
 
-Requires the Go version in `go.mod` and, for policy tests, the `opa` CLI.
+To try GAE from this source checkout, use the Go version in `go.mod` and install the `opa` CLI for policy tests.
 
 ```bash
 go build -o bin/gae ./cmd/gae
@@ -36,6 +36,24 @@ go build -o bin/gae ./cmd/gae
 Use `gae init --profile lightweight` to select the default explicitly, or `gae init --profile team` to
 require `GAE_TASK_ID` for Git commits checked by an agent hook. The preset writes its settings to
 `gae.yaml` during initialization.
+
+### Set up GAE in another Git repository
+
+Install a [pinned, verified GAE release](docs/releases.md) and put `gae` on your `PATH`. From the root of the
+new repository, add local Git exclusions before configuring the agents you use. The generated hooks contain the
+absolute path to your GAE binary and belong in your local checkout.
+
+```sh
+gae init
+printf '%s\n' '' '/.claude/settings.json' '/.codex/hooks.json' >> "$(git rev-parse --git-path info/exclude)"
+gae agent configure claude-code
+gae agent configure codex
+gae doctor
+git status --short --untracked-files=all
+```
+
+Review `gae.yaml` and the `.gitignore` update before committing. For Codex, use `/hooks` to trust the local hook.
+Git exclusions apply to untracked files. Review any already tracked hook configuration separately.
 
 ## What the reference policies do
 
