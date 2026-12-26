@@ -22,7 +22,7 @@ tokens are not available for past changes.
 
 - No change to a flagged file has been made since adoption.
 - The one paired trial (#25) kept its edit in one file with and without the warning.
-- #31 (open) adds small new files and leaves both flagged files intact. Its new files are under the threshold, so it
+- #31 (merged after this measurement) adds small new files and leaves both flagged files intact. Its new files are under the threshold, so it
   does not show that the warning changed a design.
 - The extraction in #16 happened before the control existed.
 

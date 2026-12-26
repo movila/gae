@@ -3,14 +3,21 @@
 
   scripts/task_overlap.py PATH [PATH...]    files or directories you intend to change
 
+Run it from the repository root with repository-relative paths, without wildcards.
+
 Looks at open pull requests and at the other local worktrees (committed and uncommitted), since work in progress
 often has no PR yet. It cannot see other machines' unpushed work or an intention nobody has written down.
 Exit 0: no overlap found. 1: overlap. 2: could not check.
+Names that privacy_check.py would flag are replaced by a number.
 """
 
 import json
 import subprocess
 import sys
+
+from privacy_check import Names
+
+LIMIT = 100  # open pull requests listed; a full page may be a truncated one
 
 
 def run(*cmd, cwd=None):
@@ -20,6 +27,15 @@ def run(*cmd, cwd=None):
 def overlapping(intended, changed):
     wanted = [p.removeprefix("./").rstrip("/") for p in intended]
     return sorted(f for f in set(changed) if any(w in ("", ".") or f == w or f.startswith(w + "/") for w in wanted))
+
+
+def pr_paths(pr):
+    """Every path a pull request touches, both sides of a rename. gh's own file list is capped and omits old names."""
+    lines = run("gh", "api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}/files",
+                "--jq", ".[] | [.filename, .previous_filename] | @json").splitlines()
+    if len(lines) < pr["changedFiles"]:
+        raise ValueError("incomplete file list")
+    return [name for line in lines for name in json.loads(line) if name]
 
 
 def parse_worktrees(porcelain):
@@ -42,7 +58,9 @@ def names(cwd, *args):
 
 
 def worktree_changes(path, base, done_heads, head):
-    changed = names(path, "diff", "--name-only", "--no-renames", "HEAD")
+    # Index and working copy separately: a diff against HEAD misses a staged change later undone on disk.
+    changed = names(path, "diff", "--name-only", "--no-renames", "--cached", "HEAD")
+    changed += names(path, "diff", "--name-only", "--no-renames")
     changed += names(path, "ls-files", "--others", "--exclude-standard")
     # A squash-merged or closed branch still differs from the merge base; its PR head tells us it is finished.
     if head not in done_heads:
@@ -54,32 +72,45 @@ def main(intended):
     if not intended or intended[0].startswith("-"):
         print(__doc__)
         return 0 if intended[:1] in (["-h"], ["--help"]) else 2
+    if any(p.startswith("/") or ".." in p.split("/") or set(p) & set("*?[") for p in intended):
+        print("task overlap: could not check (give repository-relative paths, without wildcards)", file=sys.stderr)
+        return 2
     try:
         run("git", "fetch", "--quiet", "origin")
         here = run("git", "rev-parse", "--show-toplevel").strip()
+        if run("git", "rev-parse", "--show-prefix").strip():
+            raise ValueError("not at the repository root")
         branch = run("git", "branch", "--show-current").strip()
-        prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100",
-                             "--json", "number,headRefName,files"))
+        prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", str(LIMIT),
+                             "--json", "number,headRefName,isCrossRepository,changedFiles"))
+        if len(prs) >= LIMIT:
+            raise ValueError("too many open pull requests")
         closed = json.loads(run("gh", "pr", "list", "--state", "closed", "--limit", "100", "--json", "headRefOid"))
         done_heads = {p["headRefOid"] for p in closed}  # merged or abandoned
-        found = []
+        found, safe = [], Names()
         for pr in prs:
-            hits = overlapping(intended, [f["path"] for f in pr["files"]])
-            if hits and pr["headRefName"] != branch:
-                found.append((f"PR #{pr['number']} ({pr['headRefName']})", hits))
+            # A fork may use the same branch name; only this repository's branch is the caller's own.
+            if pr["headRefName"] == branch and not pr["isCrossRepository"]:
+                continue
+            hits = overlapping(intended, pr_paths(pr))
+            if hits:
+                found.append((f"PR #{pr['number']} ({safe.label(pr['headRefName'])})", hits))
         for tree in parse_worktrees(run("git", "worktree", "list", "--porcelain")):
             if tree["path"] == here or tree.get("prunable"):
                 continue
             hits = overlapping(intended, worktree_changes(tree["path"], "origin/main", done_heads, tree["head"]))
             if hits:
                 # Never print the directory: it holds a home path.
-                found.append((f"worktree {tree['branch'] or 'detached ' + tree['head'][:7]}", hits))
+                name = safe.label(tree["branch"]) if tree["branch"] else "detached " + tree["head"][:7]
+                found.append((f"worktree {name}", hits))
         behind = run("git", "rev-list", "--count", "HEAD..origin/main").strip()
     except (OSError, subprocess.CalledProcessError, ValueError) as err:
-        print(f"task overlap: could not check ({type(err).__name__})", file=sys.stderr)
+        # Only our own messages are safe to show: others can carry paths.
+        reason = str(err) if type(err) is ValueError else type(err).__name__
+        print(f"task overlap: could not check ({reason})", file=sys.stderr)
         return 2
     for label, hits in found:
-        print(f"{label}: {', '.join(hits)}")
+        print(f"{label}: {', '.join(map(safe.label, hits))}")
     print(f"behind origin/main: {behind}")
     print("overlap: agree a handoff before editing" if found else "no overlap found")
     return 1 if found else 0
