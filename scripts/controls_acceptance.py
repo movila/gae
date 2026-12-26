@@ -92,6 +92,18 @@ def check_advisory_isolation(binary, root, config, digest, results):
                all("deny" in stdout and "failed closed" in stdout for _, stdout, _ in [claude, codex])
                and ci[0] != 0 and "cannot unmarshal" in ci[2])
 
+    for path, yaml_text in {
+        "spec.policy.requireTaskID": (
+            "spec:\n  policy:\n    requireTaskId: false\n    requireTaskID: true\n"),
+        "spec.policy.approvedMcpServers[1]": "spec:\n  policy:\n    approvedMcpServers: [tool, 123]\n",
+        "spec.ci.attestation.mode": "spec:\n  ci:\n    attestation:\n      mode: other\n",
+    }.items():
+        config.write_text(yaml_text, encoding="utf-8")
+        diagnostic = doctor(binary, root)
+        check_case(results, f"{path} fails doctor without changing either hook or CI",
+                   diagnostic.returncode != 0 and path in diagnostic.stderr
+                   and [run(command, payload) for command, payload in commands] == legacy)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -128,6 +140,31 @@ def main():
         check_case(results, "legacy config keeps normal doctor behavior",
                    legacy.returncode == 0 and "Workspace" in legacy.stdout
                    and "above.go" not in legacy.stdout)
+
+        if not args.baseline:
+            for name, contents in {
+                "empty file": "",
+                "legacy defaults and YAML anchors": (
+                    "spec:\n  policy:\n    <<: &defaults {requireTaskId: off}\n"
+                    "    protectedBranches: &branches [main]\n    approvedMcpServers: *branches\n"
+                    "  ci: null\n"),
+            }.items():
+                config.write_text(contents, encoding="utf-8")
+                check_case(results, f"{name} keeps normal doctor behavior",
+                           doctor(binary, root).returncode == 0)
+            for path, contents in {
+                "spec.runtime.principal.id": "spec:\n  runtime:\n    principal: {id: a, id: b}\n",
+                "spec.ci.attestation.identities[0].issuerr": (
+                    "spec:\n  ci:\n    attestation:\n      identities: [{issuerr: oidc}]\n"),
+                "spec.controls.adopted[0].parameters.maxFileLines": adopted(digest).replace(
+                    "maxFileLines: 12", 'maxFileLines: "12"'),
+                "spec.controls.adopted[0].mode": adopted(digest, mode="enforce"),
+                "extra document": "spec: {}\n---\nspec: {}\n",
+            }.items():
+                config.write_text(contents, encoding="utf-8")
+                diagnostic = doctor(binary, root)
+                check_case(results, f"doctor identifies {path}",
+                           diagnostic.returncode != 0 and path in diagnostic.stderr)
 
         config.write_text(adopted(digest), encoding="utf-8")
         normal = doctor(binary, root)

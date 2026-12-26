@@ -72,6 +72,10 @@ func Default() *Config {
 
 // Load reads gae.yaml from dir. found is false when the file does not exist.
 func Load(dir string) (c *Config, found bool, err error) {
+	return load(dir, nil)
+}
+
+func load(dir string, validate func([]byte) error) (c *Config, found bool, err error) {
 	c = Default()
 	b, err := os.ReadFile(filepath.Join(dir, FileName))
 	if errors.Is(err, os.ErrNotExist) {
@@ -79,6 +83,11 @@ func Load(dir string) (c *Config, found bool, err error) {
 	}
 	if err != nil {
 		return nil, false, err
+	}
+	if validate != nil {
+		if err := validate(b); err != nil {
+			return nil, true, err
+		}
 	}
 	if err := yaml.Unmarshal(b, c); err != nil {
 		return nil, true, err
