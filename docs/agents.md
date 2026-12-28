@@ -20,21 +20,6 @@ For Claude Code, `AskUserQuestion`, `ToolSearch`, `TaskCreate`, `TaskUpdate`, `T
 `Monitor` runs a command, so it gets the `Bash` rules; without a `command` it is unknown. Names match exactly, and
 other unknown tools stay denied. Add a tool only when its documented effect is as limited, with acceptance cases.
 
-## Reading governance files and quoting
-
-Agents may read governance files but not change them. A shell line counts as a read only when every command in it is
-`cat`, `head`, `tail`, `wc`, `grep`, `ls`, `cd`, `echo`, or `git diff`, `log`, `show`, `blame` or `status` with a
-listed flag, and the line has no redirection except `2>/dev/null` and `2>&1`, no substitution or expansion, no glob
-and no leading assignment. Anything else that names a governance file is denied, including some harmless commands
-such as `sed -n`.
-
-Separators inside quotes are treated as text only for those commands plus `printf` and `git commit`, and only when
-the whole line parses with certainty. Otherwise the line is split at every separator, so
-`echo "x; terraform apply" | sh` is still caught, and `git commit -m "a; b" && git push` is judged as it was before.
-
-Both rules assume the command names mean what they usually do. Shell functions, aliases and a changed `PATH` are
-outside what command text shows.
-
 ## Planning tools
 
 Planning tools only change the agent's own task list, so they are `agent.internal` and need no approval:

@@ -101,7 +101,9 @@ for i, (line, why) in enumerate([
     ("cat gae.yaml; echo done", "Every command only reads."),
     ("cd .claude && cat settings.json", "Directory change, then read."),
 ], 4):
-    case(G, f"R{i:02}", "Bash", line, ALLOW, why)
+    # `git show HEAD:path` is already allowed; the rest wait for rule 3.
+    later = not line.startswith("git show ")
+    case(G, f"R{i:02}", "Bash", line, ALLOW, why, expect=DENY if later else None, note="later" if later else "")
 case(G, "R21", "Bash", "ls .claude .github/workflows", ALLOW, "Listing directories.")
 for i, (line, why, note) in enumerate([
     ("sed -n 1,5p gae.yaml", "`sed` can write (`w`, `-i`). Not on the read list.", "D4"),
@@ -169,7 +171,9 @@ for i, (line, intent, why) in enumerate([
     ("GIT_EXTERNAL_DIFF=./x git diff gae.yaml", DENY, "Environment that runs a command."),
     ("git diff --ext-diff gae.yaml", DENY, "Flag that runs an external program."),
 ], 1):
-    case(G, f"P{i:02}", "Bash", line, intent, why)
+    # P01 to P03 are false alarms that wait for rule 4.
+    later = {1: ASK, 2: DENY, 3: DENY}.get(i)
+    case(G, f"P{i:02}", "Bash", line, intent, why, expect=later, note="later" if later else "")
 
 # 5. Claude Code and Codex
 G = "adapters"
@@ -270,7 +274,7 @@ def evaluate(binary):
             got, want, ok = {}, {}, True
             for agent in c["agents"]:
                 got[agent] = decide(binary, root, agent, c)
-                want[agent] = c["expect"] or surfaced(agent, c["intent"])
+                want[agent] = surfaced(agent, c["expect"] or c["intent"])
                 ok = ok and got[agent] == want[agent]
             rows.append((c, got, want, ok))
         for i, (cid, setup, files, expected, check) in enumerate(DOCTOR):

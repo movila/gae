@@ -293,25 +293,11 @@ func hiddenPaths(toks []string) []string {
 func ClassifyShell(line string) []Body {
 	var out []Body
 	dir := "" // where an earlier `cd` in this line left the shell
-	var segs []string
-	cmds, quoted := dataOnly(line)
-	if quoted {
-		for _, c := range cmds {
-			segs = append(segs, c.text)
-		}
-	} else {
-		segs = splitRe.Split(strings.TrimSpace(line), -1)
-	}
-	reads := quoted && readsOnly(cmds)
-	for i, seg := range segs {
+	for _, seg := range splitRe.Split(strings.TrimSpace(line), -1) {
 		if seg = strings.TrimSpace(seg); seg == "" {
 			continue
 		}
 		b := classifySegment(seg)
-		// Policy lets a file.read name governance files; secret paths are denied either way.
-		if reads && (cmds[i].words[0] == "cd" || reader(cmds[i].words)) {
-			b.Type = "file.read"
-		}
 		if dir != "" {
 			for _, p := range b.Paths {
 				if !path.IsAbs(p) {

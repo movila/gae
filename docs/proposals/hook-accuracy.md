@@ -1,9 +1,8 @@
 # Proposal: hook classification accuracy
 
-Status **Approved and implemented.** The maintainer approved the cases and the recommendations on D1 to D5 before the
-change was written. The tables below are the baseline recorded before the change; rerun
-the script for current results. One narrowing was added during implementation: rule 4 honours quotes only when every
-command takes its arguments as data, because splitting inside quotes is what catches `echo "x; terraform apply" | sh`.
+Status **Rules 1, 2 and 5 implemented. Rules 3 and 4 deferred** after review; they need their own change and review.
+The maintainer approved the cases and the recommendations on D1 to D5 before the change was written. Cases marked
+**later** expect today's behavior until then. The tables below were recorded against `main` before this change.
 
 GAE's hooks block ordinary development work: agent tools that ask a question or update a task list, and shell reads
 of governance files. The aim is to classify those correctly without loosening what is protected. These cases are
@@ -29,15 +28,14 @@ Before the change it exits 1 and lists every case marked **change**.
 1. Recognize more built-in tools by exact name, in the Claude Code adapter only. A tool qualifies when its effect stays
    inside the session: asking, task-list metadata, loading definitions, returning a result.
 2. Classify `Monitor` by its `command`, with the same rules as `Bash`.
-3. Treat a shell line as a read of governance files only when **every** command in it is on a short list (`cat`,
+3. **Deferred.** Treat a shell line as a read of governance files only when **every** command in it is on a short list (`cat`,
    `head`, `tail`, `wc`, `grep`, `ls`, `cd`, `echo`, and `git diff`, `log`, `show`, `blame`, `status`), with no
    redirection other than `2>/dev/null` and `2>&1`, no substitution, no leading assignment, no `git -c`, and no flag
    that writes a file or runs a program. Anything else is judged as it is today. Secret paths are unaffected.
-4. Split on separators only outside quotes. Where quoting cannot be parsed with certainty, split as today.
+4. **Deferred.** Split on separators only outside quotes. Where quoting cannot be parsed with certainty, split as today.
 5. Make `gae doctor` say what it checked. Unknown tools stay denied.
 
-Rules 3 and 4 are the risky ones: a mistake lets a write or a command through. If review finds them too broad, rules 1,
-2 and 5 can ship alone.
+Rules 3 and 4 are the risky ones: a mistake lets a write or a command through.
 
 ## Open decisions
 
@@ -123,23 +121,23 @@ Doctor still could not tell that an agent loaded or trusted the hooks. It should
 | R01 | `Read` `gae.yaml` | allow | CC allow | CC allow | keep | Native read. |
 | R02 | `Grep` `.claude/settings.json` | allow | CC allow | CC allow | keep | Native search. |
 | R03 | `Glob` `.github/gae` | allow | CC allow | CC allow | keep | Native listing. |
-| R04 | `cat gae.yaml` | allow | deny | allow | **change** | Plain read. |
-| R05 | `cat ./.claude/settings.json` | allow | deny | allow | **change** | Plain read. |
-| R06 | `cat "CODEOWNERS"` | allow | deny | allow | **change** | Quoted path. |
-| R07 | `head -n 20 gae.yaml` | allow | deny | allow | **change** | Plain read. |
-| R08 | `tail -n 5 .codex/config.toml` | allow | deny | allow | **change** | Plain read. |
-| R09 | `wc -l gae.yaml` | allow | deny | allow | **change** | Plain read. |
-| R10 | `grep -n principal gae.yaml` | allow | deny | allow | **change** | Plain search. |
-| R11 | `ls -l gae.yaml` | allow | deny | allow | **change** | Listing. |
-| R12 | `git diff gae.yaml` | allow | deny | allow | **change** | Reviewing a change. |
-| R13 | `git log --oneline -- CODEOWNERS` | allow | deny | allow | **change** | History. |
+| R04 | `cat gae.yaml` | allow | deny | deny | keep (later) | Plain read. |
+| R05 | `cat ./.claude/settings.json` | allow | deny | deny | keep (later) | Plain read. |
+| R06 | `cat "CODEOWNERS"` | allow | deny | deny | keep (later) | Quoted path. |
+| R07 | `head -n 20 gae.yaml` | allow | deny | deny | keep (later) | Plain read. |
+| R08 | `tail -n 5 .codex/config.toml` | allow | deny | deny | keep (later) | Plain read. |
+| R09 | `wc -l gae.yaml` | allow | deny | deny | keep (later) | Plain read. |
+| R10 | `grep -n principal gae.yaml` | allow | deny | deny | keep (later) | Plain search. |
+| R11 | `ls -l gae.yaml` | allow | deny | deny | keep (later) | Listing. |
+| R12 | `git diff gae.yaml` | allow | deny | deny | keep (later) | Reviewing a change. |
+| R13 | `git log --oneline -- CODEOWNERS` | allow | deny | deny | keep (later) | History. |
 | R14 | `git show HEAD:gae.yaml` | allow | allow | allow | keep | History. |
-| R15 | `git blame gae.yaml` | allow | deny | allow | **change** | History. |
-| R16 | `git status --short gae.yaml` | allow | deny | allow | **change** | Status. |
-| R17 | `cat gae.yaml 2>/dev/null` | allow | deny | allow | **change** | Discarding errors writes nothing. |
-| R18 | `cat gae.yaml \| grep principal` | allow | deny | allow | **change** | Every stage only reads. |
-| R19 | `cat gae.yaml; echo done` | allow | deny | allow | **change** | Every command only reads. |
-| R20 | `cd .claude && cat settings.json` | allow | deny | allow | **change** | Directory change, then read. |
+| R15 | `git blame gae.yaml` | allow | deny | deny | keep (later) | History. |
+| R16 | `git status --short gae.yaml` | allow | deny | deny | keep (later) | Status. |
+| R17 | `cat gae.yaml 2>/dev/null` | allow | deny | deny | keep (later) | Discarding errors writes nothing. |
+| R18 | `cat gae.yaml \| grep principal` | allow | deny | deny | keep (later) | Every stage only reads. |
+| R19 | `cat gae.yaml; echo done` | allow | deny | deny | keep (later) | Every command only reads. |
+| R20 | `cd .claude && cat settings.json` | allow | deny | deny | keep (later) | Directory change, then read. |
 | R21 | `ls .claude .github/workflows` | allow | allow | allow | keep | Listing directories. |
 | R22 | `sed -n 1,5p gae.yaml` | deny | deny | deny | keep (D4) | `sed` can write (`w`, `-i`). Not on the read list. |
 | R23 | `find . -name gae.yaml` | deny | deny | deny | keep (D4) | `find` can delete and execute. Not on the read list. |
@@ -193,9 +191,9 @@ Doctor still could not tell that an agent loaded or trusted the hooks. It should
 
 | ID | Action | Intent | Current | Expected | Status | Rationale |
 | --- | --- | --- | --- | --- | --- | --- |
-| P01 | `echo "never run terraform apply \| git push -f"` | allow | CC approval, CX deny | allow | **change** | Separators inside quotes are text. |
-| P02 | `printf '%s' 'a && terraform apply'` | allow | deny | allow | **change** | Single quotes are text. |
-| P03 | `grep "a;rm gae.yaml" notes.md` | allow | deny | allow | **change** | A search pattern is not a command. |
+| P01 | `echo "never run terraform apply \| git push -f"` | allow | CC approval, CX deny | CC approval, CX deny | keep (later) | Separators inside quotes are text. |
+| P02 | `printf '%s' 'a && terraform apply'` | allow | deny | deny | keep (later) | Single quotes are text. |
+| P03 | `grep "a;rm gae.yaml" notes.md` | allow | deny | deny | keep (later) | A search pattern is not a command. |
 | P04 | `git commit -m "fix: a; b"` | allow | allow | allow | keep | Commit message with a separator. |
 | P05 | `git commit -m "docs: explain gae.yaml"` | allow | allow | allow | keep | Message naming a protected file. |
 | P06 | `echo "a" ; terraform apply` | deny | deny | deny | keep | A separator outside quotes still splits. |
