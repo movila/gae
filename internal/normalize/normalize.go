@@ -120,6 +120,14 @@ var internalTools = map[string]string{
 // tools" in docs/agents.md before adding one.
 var claudeCodeInternalTools = map[string]string{"mcp__ccd_turn__update_plan": "ccd_turn"}
 
+// Claude Code's built-in tools whose effect stays inside the session: asking the user, task-list
+// metadata, loading definitions, returning a result. Matched by exact name, for that adapter only.
+// See "Built-in tools" in docs/agents.md before adding one.
+var claudeCodeSessionTools = map[string]bool{
+	"AskUserQuestion": true, "ToolSearch": true, "TaskCreate": true, "TaskUpdate": true, "TaskGet": true,
+	"TaskList": true, "SubagentHandback": true, "ReportFindings": true, "CronList": true,
+}
+
 // desktopBuiltIn reports whether Claude Code identifies the server as the desktop app's own. A tool
 // name can be chosen by any configured server, but only the host application can register an "sdk"
 // server. Missing or unrecognized origin is not trusted.
@@ -156,13 +164,24 @@ func convert(agent string, in HookInput, rt Runtime) []Action {
 	_ = json.Unmarshal(in.ToolInput, &ti)
 	wrap := func(b Body) Action { return rt.wrap(agent, b) }
 
-	switch in.ToolName {
-	case "Bash":
+	shell := func() []Action {
 		var out []Action
 		for _, b := range ClassifyShell(ti.Command) {
 			out = append(out, wrap(b))
 		}
 		return out
+	}
+	// Monitor runs a shell command, so it gets the Bash rules. Without one it stays unknown.
+	if agent == "claude-code" && in.ToolName == "Monitor" && strings.TrimSpace(ti.Command) != "" {
+		return shell()
+	}
+	if agent == "claude-code" && claudeCodeSessionTools[in.ToolName] {
+		return []Action{wrap(Body{Type: "agent.internal", Tool: in.ToolName})}
+	}
+
+	switch in.ToolName {
+	case "Bash":
+		return shell()
 	case "Read", "Glob", "Grep", "LS":
 		return []Action{wrap(Body{Type: "file.read", Paths: nonEmpty(ti.FilePath, ti.Path)})}
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
@@ -274,11 +293,25 @@ func hiddenPaths(toks []string) []string {
 func ClassifyShell(line string) []Body {
 	var out []Body
 	dir := "" // where an earlier `cd` in this line left the shell
-	for _, seg := range splitRe.Split(strings.TrimSpace(line), -1) {
+	var segs []string
+	cmds, quoted := dataOnly(line)
+	if quoted {
+		for _, c := range cmds {
+			segs = append(segs, c.text)
+		}
+	} else {
+		segs = splitRe.Split(strings.TrimSpace(line), -1)
+	}
+	reads := quoted && readsOnly(cmds)
+	for i, seg := range segs {
 		if seg = strings.TrimSpace(seg); seg == "" {
 			continue
 		}
 		b := classifySegment(seg)
+		// Policy lets a file.read name governance files; secret paths are denied either way.
+		if reads && (cmds[i].words[0] == "cd" || reader(cmds[i].words)) {
+			b.Type = "file.read"
+		}
 		if dir != "" {
 			for _, p := range b.Paths {
 				if !path.IsAbs(p) {

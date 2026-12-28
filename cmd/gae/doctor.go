@@ -82,8 +82,7 @@ func cmdDoctor(args []string) error {
 		return err == nil
 	}
 	check(found, "gae.yaml present", "gae.yaml missing (run gae init)")
-	check(exists(".claude/settings.json"), "Claude Code settings present", "Claude Code hook not configured (gae agent configure claude-code)")
-	check(exists(".codex/hooks.json"), "Codex hooks present (trust them via /hooks)", "Codex hook not configured (gae agent configure codex)")
+	reportHooks(ws.Root)
 	check(exists("AGENTS.md") || exists("CLAUDE.md"), "agent instructions present", "AGENTS.md / CLAUDE.md missing")
 	check(exists("docs/adr") || exists("docs/architecture.md"), "architecture context present", "architecture decisions missing")
 	check(exists(".github/workflows"), "CI workflows present", "no CI workflows (hard control for delivery gates missing)")
