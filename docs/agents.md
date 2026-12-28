@@ -11,7 +11,20 @@ Part of the [GAE documentation](../README.md#documentation).
 | `approval` | `ask` (prompts you) | **blocked** by default (Codex `PreToolUse` cannot `ask`); with `--defer-approval`, handed to Codex's own prompt (see below) |
 
 `internal/parity` asserts that the same actions get the same policy decision from both adapters.
-The intended differences are how `approval` is surfaced and the planning tool below.
+The intended differences are how `approval` is surfaced and the Claude Code tools below.
+
+## Built-in tools
+
+For Claude Code, these agent coordination tools are `agent.internal`: `AskUserQuestion`, `ToolSearch`,
+`TaskCreate`, `TaskUpdate`, `TaskGet`, `TaskList`, `SubagentHandback`, `ReportFindings` and `CronList`. They do
+not run commands or write project files. The task list
+[can be shared between sessions](https://code.claude.com/docs/en/interactive-mode#task-list), so `TaskCreate` and
+`TaskUpdate` can change what another session sees, and `TaskGet` and `TaskList` can read what it wrote.
+`Monitor` runs a command, so it gets the `Bash` rules; without a `command` it is unknown. Names match exactly, and
+other unknown tools stay denied. Add a tool only when its documented effect is as limited, with acceptance cases.
+
+`gae doctor` reports a hook as configured only when it runs the same `gae` binary as `doctor` itself, with the
+arguments `gae agent configure` writes. Other forms, including wrappers, are reported as not verified.
 
 ## Planning tools
 
