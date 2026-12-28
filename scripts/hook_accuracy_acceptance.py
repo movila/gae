@@ -230,6 +230,12 @@ DOCTOR = [
      "States that enforcement was not verified.", lambda out: "enforcement not verified" in out.lower()),
     ("D05", "Both hooks installed by `gae agent configure`", {},
      "States that hooks are a soft control (ADR 0003).", lambda out: "soft control" in out.lower()),
+    # From the independent review of cc931ff: matching command text is not a GAE hook.
+    ("D06", "Hook command runs an unrelated program with matching arguments",
+     {".claude/settings.json": json.dumps({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+         {"type": "command", "command": "true hook claude-code"}]}]}})},
+     "No `ok` line for the Claude Code hook.",
+     lambda out: not any(l.strip().startswith("ok") and "Claude" in l for l in out.splitlines())),
 ]
 
 

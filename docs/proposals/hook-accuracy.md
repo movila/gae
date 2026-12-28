@@ -25,8 +25,8 @@ Before the change it exits 1 and lists every case marked **change**.
 
 ## Proposed rules
 
-1. Recognize more built-in tools by exact name, in the Claude Code adapter only. A tool qualifies when its effect stays
-   inside the session: asking, task-list metadata, loading definitions, returning a result.
+1. Recognize more built-in tools by exact name, in the Claude Code adapter only. A tool qualifies when it only
+   coordinates agents: asking, the task list (which sessions can share), loading definitions, returning a result.
 2. Classify `Monitor` by its `command`, with the same rules as `Bash`.
 3. **Deferred.** Treat a shell line as a read of governance files only when **every** command in it is on a short list (`cat`,
    `head`, `tail`, `wc`, `grep`, `ls`, `cd`, `echo`, and `git diff`, `log`, `show`, `blame`, `status`), with no

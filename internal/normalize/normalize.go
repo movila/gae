@@ -120,8 +120,8 @@ var internalTools = map[string]string{
 // tools" in docs/agents.md before adding one.
 var claudeCodeInternalTools = map[string]string{"mcp__ccd_turn__update_plan": "ccd_turn"}
 
-// Claude Code's built-in tools whose effect stays inside the session: asking the user, task-list
-// metadata, loading definitions, returning a result. Matched by exact name, for that adapter only.
+// Claude Code's built-in agent coordination tools: asking the user, keeping the task list (which other
+// sessions can share), loading definitions, returning a result. Matched by exact name, for that adapter only.
 // See "Built-in tools" in docs/agents.md before adding one.
 var claudeCodeSessionTools = map[string]bool{
 	"AskUserQuestion": true, "ToolSearch": true, "TaskCreate": true, "TaskUpdate": true, "TaskGet": true,

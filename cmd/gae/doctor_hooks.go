@@ -35,6 +35,7 @@ func reportHooks(root string) {
 }
 
 func reportHook(root, name, agent string, files ...string) {
+	// Matching text finds the entries worth looking at; it does not show that they run GAE.
 	gaeHook := regexp.MustCompile(`\shook\s+` + agent + `(\s|$)`)
 	warn := func(format string, args ...any) { fmt.Printf("  warn "+format+"\n", args...) }
 	found := false
@@ -54,12 +55,16 @@ func reportHook(root, name, agent string, files ...string) {
 					continue
 				}
 				found = true
-				program, checked := hookProgram(root, h.Command)
+				program, args, checked := hookProgram(root, h.Command)
 				switch {
 				case !checked:
 					warn("%s hook configured in %s, but its command was not checked (it uses a shell variable)", name, file)
 				case !runnable(root, program):
 					warn("%s hook command cannot run: %q not found or not executable; tool calls may run unchecked", name, program)
+				case !sameAsThisBinary(root, program):
+					warn("%s hook in %s runs %q, which is not this gae binary; not verified", name, file, program)
+				case !hookArgs(agent).MatchString(args):
+					warn("%s hook in %s adds arguments or shell syntax that doctor does not check", name, file)
 				case group.Matcher != "" && group.Matcher != "*":
 					warn("%s hook configured in %s for matcher %q only", name, file, group.Matcher)
 				default:
@@ -73,13 +78,20 @@ func reportHook(root, name, agent string, files ...string) {
 	}
 }
 
-// hookProgram returns the first word of a hook command, undoing the quoting shellQuote applies.
-func hookProgram(root, command string) (program string, checked bool) {
+// hookArgs matches what `gae agent configure` writes after the program, and nothing else.
+func hookArgs(agent string) *regexp.Regexp {
+	return regexp.MustCompile(`^hook ` + agent + `( --defer-approval)?$`)
+}
+
+// hookProgram splits a hook command into its first word, undoing the quoting shellQuote applies, and
+// the rest of the line.
+func hookProgram(root, command string) (program, args string, checked bool) {
 	command = strings.NewReplacer("${CLAUDE_PROJECT_DIR}", root, "$CLAUDE_PROJECT_DIR", root).Replace(command)
 	var word strings.Builder
 	var quote rune
 	escaped := false
-	for _, c := range strings.TrimSpace(command) {
+	command = strings.TrimSpace(command)
+	for i, c := range command {
 		switch {
 		case escaped:
 			word.WriteRune(c)
@@ -89,18 +101,37 @@ func hookProgram(root, command string) (program string, checked bool) {
 		case c == quote:
 			quote = 0
 		case c == '$' || c == '`':
-			return "", false
+			return "", "", false
 		case quote == 0 && (c == '\'' || c == '"'):
 			quote = c
 		case quote == 0 && c == '\\' && runtime.GOOS != "windows":
 			escaped = true
 		case quote == 0 && (c == ' ' || c == '\t'):
-			return word.String(), true
+			return word.String(), strings.TrimSpace(command[i:]), true
 		default:
 			word.WriteRune(c)
 		}
 	}
-	return word.String(), true
+	return word.String(), "", true
+}
+
+// sameAsThisBinary reports whether the hook runs the gae that is assessing it. That is the only program
+// doctor can vouch for: a name or a matching argument list proves nothing about what a file does.
+func sameAsThisBinary(root, program string) bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	if !strings.ContainsAny(program, `/\`) {
+		if program, err = exec.LookPath(program); err != nil {
+			return false
+		}
+	} else if !filepath.IsAbs(program) {
+		program = filepath.Join(root, program)
+	}
+	a, errA := os.Stat(self)
+	b, errB := os.Stat(program)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
 // runnable reports whether the program exists as the hook would find it from the repository root.
